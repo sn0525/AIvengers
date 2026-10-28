@@ -1,10 +1,29 @@
-# すべてのファイルを自動テキストとして扱う
+cat > .gitattributes <<'EOF'
+# 改行コードの自動正規化
 * text=auto
 
-# シェルスクリプトは常に LF 改行にする
-*.sh text eol=lf
+# ソースコードは LF に統一
+*.js   text eol=lf
+*.jsx  text eol=lf
+*.ts   text eol=lf
+*.tsx  text eol=lf
+*.json text eol=lf
+*.md   text eol=lf
+*.css  text eol=lf
+*.sql  text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.sh   text eol=lf
 
-# 画像やPDFはバイナリとして扱う
-*.png binary
-*.jpg binary
-*.pdf binary
+# Windows用スクリプトは CRLF
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+
+# バイナリは変換しない
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+EOF
