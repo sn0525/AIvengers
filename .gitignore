@@ -4,7 +4,7 @@
 .DS_Store
 
 #依存関係
-.node_modules/
+node_modules/
 
 # Next.js
 .next/
