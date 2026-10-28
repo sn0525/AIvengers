@@ -1,0 +1,16 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: aivengers-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aivengers}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aivengers}
+      POSTGRES_DB: ${POSTGRES_DB:-aivengers}
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aivengers -d aivengers"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
