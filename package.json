@@ -1,0 +1,30 @@
+{
+    "name":  "aivengers",
+    "version":  "1.0.0",
+    "description":  "繝ｼ豌ｸ逕ｰ\r 繝ｼ豐ｳ驥蚕r 繝ｼ螟ｧ荵・ｿ拿r 繝ｼ螻ｱ蜿｣",
+    "main":  "index.js",
+    "scripts":  {
+                    "test":  "echo \"Error: no test specified\" \u0026\u0026 exit 1"
+                },
+    "repository":  {
+                       "type":  "git",
+                       "url":  "git+https://github.com/sn0525/AIvengers.git"
+                   },
+    "keywords":  [
+
+                 ],
+    "author":  "",
+    "license":  "ISC",
+    "type":  "commonjs",
+    "bugs":  {
+                 "url":  "https://github.com/sn0525/AIvengers/issues"
+             },
+    "homepage":  "https://github.com/sn0525/AIvengers#readme",
+    "volta":  {
+                  "node":  "24.22.2",
+                  "npm":  "11.19.1"
+              },
+    "engines":  {
+                    "node":  ">=24 <25"
+                }
+}
