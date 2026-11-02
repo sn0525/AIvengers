@@ -9,6 +9,8 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-aivengers}
     ports:
       - "${DB_PORT:-5432}:5432"
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U aivengers -d aivengers"]
       interval: 5s
