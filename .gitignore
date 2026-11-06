@@ -1,27 +1,21 @@
-# dependencies
-/node_modules
-/.pnp
-.pnp.js
-
-# testing
-/coverage
-
-# next.js
-/.next/
-/out/
-
-# production
-/build
-
-# misc
+#エディタ
+.vscode/
+.idea/
 .DS_Store
-*.pem
 
-# debug
+#依存関係
+node_modules/
+
+# Next.js
+.next/
+out/
+build/
+
+#環境変数(秘密情報)
+.env
+.env.local
+.env.*.local
+
+#ログ
+*.log
 npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# local env files
-.env*.local
