@@ -1,28 +1,29 @@
 {
-  "name": "aivengers",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "name": "aivengers-tmp",
+  "version": "0.1.0",
+  "private": true,
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "build": "next build"
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint"
   },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/sn0525/AIvengers.git"
+  "dependencies": {
+    "next": "16.4.5",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "bugs": {
-    "url": "https://github.com/sn0525/AIvengers/issues"
+  "devDependencies": {
+    "@tailwindcss/turbopack": "^4",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.4.5",
+    "tailwindcss": "^4",
+    "typescript": "^5"
   },
-  "homepage": "https://github.com/sn0525/AIvengers#readme",
   "volta": {
-    "node": "24.22.2",
-    "npm": "11.19.1"
-  },
-  "engines": {
-    "node": ">=24 <25"
+    "node": "24.22.2"
   }
 }
