@@ -29,7 +29,7 @@ PORT = int(os.environ.get("AIVENGERS_PORT", "8000"))
 DB_PATH = os.environ.get("AIVENGERS_DB", os.path.join(BASE_DIR, "aivengers.db"))
 
 TIMEOUT_SEC = 60          # AIの応答を待つ上限（秒）
-RETRY = 1                 # タイムアウト時の自動再試行回数
+RETRY = 1                 # 自動再試行の回数。対象はタイムアウトのみ（429/5xxは再試行しない）
 HISTORY_LIMIT = 10        # AIに渡す会話履歴の件数
 MAX_MESSAGE_CHARS = 4000  # 1回の質問の文字数上限
 MAX_TOKENS = 1500         # 1回の回答の最大トークン数
