@@ -1,5 +1,5 @@
 -- Aivengers テーブル定義（チケット#1778 / 詳細設計書7章）
--- SQLite用。PostgreSQLでは schema_postgres.sql を使う。
+-- SQLite用（試作サーバ server.py が使用）。PostgreSQL版 schema_postgres.sql は参考用で未検証・未適用。
 CREATE TABLE IF NOT EXISTS users (
   id           INTEGER PRIMARY KEY AUTOINCREMENT,
   display_name TEXT NOT NULL,
