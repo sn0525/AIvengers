@@ -1,5 +1,11 @@
 # -*- coding: utf-8 -*-
-"""AI API呼び出し（サーバサイド）。どのAIでも .env の設定だけで切り替えられる。"""
+"""AI API呼び出し（サーバサイド）。どのAIでも .env の設定だけで切り替えられる。
+
+再試行の仕様：
+- 自動で再試行するのは「タイムアウト」のみ（config.RETRY 回）。
+- HTTP 429/5xx は自動再試行せず、すぐ AiError を返す。AiError.retryable=True は
+  「利用者が画面の再試行ボタンで再送してよい」という意味であり、サーバが自動で再送する意味ではない。
+"""
 import json, socket, time, urllib.request, urllib.error
 import config
 
@@ -34,7 +40,7 @@ def chat(system, messages):
     """戻り値: {"text","latency_ms","prompt_tokens","completion_tokens"}"""
     if config.api_key_missing():
         raise AiError("API_KEY_MISSING",
-                      ".env の AIVENGERS_API_KEY（「APIキー入力」と書いてある場所）にAPIキーを設定して、サーバを再起動してください",
+                      ".env の AIVENGERS_API_KEY（.env.example の「APIキー入力」の場所）にAPIキーを設定して、サーバを再起動してください",
                       retryable=False, status=500)
     msgs = _normalize(messages)
     base = config.BASE_URL.rstrip("/")
