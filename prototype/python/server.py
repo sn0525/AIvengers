@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
-"""Aivengers サーバ（標準ライブラリのみ。追加インストール不要）
+"""Aivengers 試作サーバ（prototype/python）。Next.js本体とは別の、ローカル検証用の実装。
+標準ライブラリのみ・DBはSQLite専用（本番DBのPostgreSQL＋pgvector（#1774）には未対応）。
 起動: python server.py  →  http://127.0.0.1:8000"""
 import csv, io, json, os, re, sqlite3
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -19,7 +20,7 @@ NEXT_TASK = {
 }
 DESIGN_MISSING = ["画面一覧", "テーブル設計", "API仕様"]
 IMPL_WORDS = re.compile(r"(コード(を|も)?(書|作|生成)|実装して|実装を|実装したい|プログラム(を)?(書|作)|ソースコード|implement|write (the )?code)", re.I)
-UID, PID = 1, 1   # 認証方式が未確定（#1813）のため、利用者・プロジェクトは1つに固定
+UID, PID = 1, 1   # 認証方式が未確定（#1813）のため、利用者・プロジェクトは固定。外部公開しないこと
 
 EXPERTS = [
     ("PM AI", "プロジェクト全体の進行・タスク管理", "落ち着いて段取りを示す口調",
@@ -272,6 +273,6 @@ class H(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     init_db()
     if config.api_key_missing():
-        print("【注意】APIキー未設定です。.env の AIVENGERS_API_KEY（「APIキー入力」の場所）にAPIキーを入れて再起動してください。")
+        print("【注意】APIキー未設定です。.env.example を .env にコピーし、AIVENGERS_API_KEY（「APIキー入力」の場所）にAPIキーを入れて再起動してください。")
     print("起動: http://%s:%d  （終了は Ctrl+C）" % (config.HOST, config.PORT))
     ThreadingHTTPServer((config.HOST, config.PORT), H).serve_forever()
