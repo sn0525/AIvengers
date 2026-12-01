@@ -1,0 +1,22 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: aivengers-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aivengers}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aivengers_dev_pw}
+      POSTGRES_DB: ${POSTGRES_DB:-aivengers}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aivengers -d aivengers"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db_data:
