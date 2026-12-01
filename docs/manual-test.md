@@ -52,6 +52,8 @@ npm run dev
 - `step_exit`（step=`step1`）が記録される
 - 表示→非表示の順になっている
 
+> セッション未開始で工程操作しても、修正後は `session_start` が自動で記録されます。
+
 ### T-03 質問ログ
 
 1. 「質問を記録」を押す
@@ -73,6 +75,8 @@ npm run dev
 
 - `event_type` が `session_end`
 - `experiment_session_id_v1` が削除されている
+
+> 工程画面が開いている場合は、終了時に自動で閉じて `step_exit` を記録してから `session_end` になります（修正後）。
 
 ### T-05 CSV出力
 

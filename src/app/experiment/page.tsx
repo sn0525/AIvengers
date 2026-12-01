@@ -23,6 +23,7 @@ export default function ExperimentPage() {
   const [step, setStep] = useState('step1');
   const [showStep, setShowStep] = useState(false);
   const [maxSeconds, setMaxSeconds] = useState(600);
+  const [pendingEnd, setPendingEnd] = useState(false);
 
   const refresh = () => setLogs(getLogs());
 
@@ -30,8 +31,32 @@ export default function ExperimentPage() {
     setLogs(getLogs());
   }, []);
 
+  // 工程画面を開いたまま終了した場合は、先に step_exit を記録してから session_end にする
+  useEffect(() => {
+    if (!pendingEnd || showStep) return;
+    endSession();
+    setLogs(getLogs());
+    setPendingEnd(false);
+  }, [pendingEnd, showStep]);
+
   const run = (fn: () => void) => {
     fn();
+    refresh();
+  };
+
+  const handleStartSession = () => {
+    setPendingEnd(false);
+    run(startSession);
+  };
+
+  const handleEndSession = () => {
+    if (pendingEnd) return;
+    if (showStep) {
+      setPendingEnd(true);
+      setShowStep(false);
+      return;
+    }
+    endSession();
     refresh();
   };
 
@@ -44,8 +69,10 @@ export default function ExperimentPage() {
 
       <section style={{ border: '1px solid #ddd', padding: 16, marginBottom: 16 }}>
         <h2>1. セッション</h2>
-        <button onClick={() => run(startSession)}>セッション開始</button>{' '}
-        <button onClick={() => run(endSession)}>セッション終了</button>{' '}
+        <button onClick={handleStartSession} disabled={showStep || pendingEnd}>
+          セッション開始
+        </button>{' '}
+        <button onClick={handleEndSession} disabled={pendingEnd}>セッション終了</button>{' '}
         <button onClick={() => run(clearLogs)}>ログをクリア</button>{' '}
         <button onClick={refresh}>ログを更新</button>
       </section>
