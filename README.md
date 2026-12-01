@@ -47,7 +47,7 @@
 
 PostgreSQL 17 + pgvector を Docker Compose で起動します。起動手順と確認方法は [docs/setup.md](docs/setup.md) を参照してください。
 
-> `docker-compose.yml` と `.env.example` は #1774 で整備中です。統合後に利用できます。
+> `docker-compose.yml` と `.env.example` は #1774 で main に統合済みです。
 
 ## コミットメッセージ
 

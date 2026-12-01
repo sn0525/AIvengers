@@ -71,7 +71,7 @@ npm run build
 
 ## 6. DB（PostgreSQL 17 + pgvector）
 
-> `docker-compose.yml` と `.env.example` は #1774 で整備中です。統合後に以下の手順が使えます。
+> `docker-compose.yml` と `.env.example` は #1774 で main に統合済みです。
 
 ### 6.1 起動
 
