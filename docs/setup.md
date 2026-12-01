@@ -1,0 +1,187 @@
+# 開発環境の構築手順
+
+対象：AIvengers（でか☆つよ）
+最終更新：2026-12-01
+関連チケット：#1770（環境構築）、#1771（リポジトリ運用）、#1774（DB）
+
+## 1. 必要なもの
+
+- Git
+- Node.js 24.22.2（Volta推奨）
+- npm
+- Docker Desktop（DBを使う場合）
+- VS Code（推奨）
+
+## 2. リポジトリをcloneする
+
+```bash
+git clone https://github.com/sn0525/AIvengers.git
+cd AIvengers
+```
+
+## 3. Node.jsのバージョンを揃える
+
+### Voltaを使う場合（推奨）
+
+```bash
+volta --version
+node -v
+```
+
+`v24.22.2` になればOKです。`package.json` の `volta.node` により、リポジトリ内では自動的にこのバージョンが使われます。
+
+Voltaが入っていない場合：
+
+```bash
+curl https://get.volta.sh | bash
+exec $SHELL -l
+```
+
+### nvmを使う場合
+
+`.nvmrc` は `24` です。
+
+```bash
+nvm install 24
+nvm use 24
+node -v
+```
+
+> `.nvmrc` がUTF-16で保存されていた問題は #1770 で修正済みです（現在はUTF-8の `24`）。
+
+## 4. 依存関係をインストールする
+
+```bash
+npm install
+```
+
+## 5. 開発サーバを起動する
+
+```bash
+npm run dev
+```
+
+ブラウザで http://localhost:3000 を開きます。Next.jsの初期画面が出ればOKです。
+
+ビルド確認：
+
+```bash
+npm run build
+```
+
+## 6. DB（PostgreSQL 17 + pgvector）
+
+> `docker-compose.yml` と `.env.example` は #1774 で main に統合済みです。
+
+### 6.1 起動
+
+```bash
+cp .env.example .env
+docker compose up -d
+docker compose ps
+```
+
+`STATUS` が `Up (healthy)` になるまで待ちます。
+
+### 6.2 拡張機能の確認
+
+```bash
+docker compose exec db psql -U aivengers -d aivengers -c \
+  "SELECT extname FROM pg_extension;"
+```
+
+`vector` が表示されればOKです（`plpgsql` も出ます）。
+
+### 6.3 初期データの確認
+
+```bash
+docker compose exec db psql -U aivengers -d aivengers -c \
+  "SELECT * FROM vector_test;"
+```
+
+りんご / みかん / 車 の3行が出ればOKです。
+
+### 6.4 接続先
+
+```
+postgresql://aivengers:aivengers_dev_pw@localhost:5433/aivengers
+```
+
+ホスト側のポートは **5433**（コンテナ内は5432）です。
+
+### 6.5 データが残るか確認する（重要）
+
+`vector_test` は初期化SQLが毎回3行入れるため、`count(*)` が3でも永続化の証明になりません。**4行目を入れてから** `down` → `up` してください。
+
+```bash
+docker compose exec db psql -U aivengers -d aivengers -c \
+  "INSERT INTO vector_test (content, embedding) VALUES ('PERSIST_CHECK', '[0.5, 0.5, 0.5]');"
+
+docker compose down
+docker compose up -d
+
+docker compose exec db psql -U aivengers -d aivengers -tAc \
+  "SELECT count(*) FROM vector_test;"
+```
+
+`4` ならOKです。`3` なら `db_data` ボリュームが効いていません。
+
+> `docker compose down` ではデータは消えません。`docker compose down -v` はデータを消すので、通常は使わないでください。
+
+## 7. 環境確認表
+
+#1770の完了条件です。各自が確認して記入してください。
+
+| 名前 | OS | Docker | Node.js | エディタ | Git経験 |
+|---|---|---|---|---|---|
+| 永田 |  |  |  |  |  |
+| 山口 |  |  |  |  |  |
+| 大久保 |  |  |  |  |  |
+| 河野 |  |  |  |  |  |
+
+## 8. つまずいたとき
+
+| 症状 | 対処 |
+|---|---|
+| `node -v` が 24.22.2 にならない | `which node` を確認。Voltaなら `~/.volta/bin/node` になる。PATHを確認 |
+| `npm run dev` でポート3000が使用中 | `lsof -ti:3000 \| xargs kill -9` または `npm run dev -- -p 3001` |
+| `docker compose up -d` で `port is already allocated` | `.env` の `DB_PORT` を `5434` に変更 |
+| `(healthy)` にならない | `docker compose logs db` を確認 |
+| `vector` が出ない | `db/init/01_extensions.sql` があるか、マウント先を確認 |
+| `down` → `up` で3行に戻る | `db_data` ボリュームの設定を確認。`down -v` を使っていないか確認 |
+| Windowsでブランチ名が文字化け | `chcp 65001`、`git config --global core.quotepath false`、Git Bashを使う |
+| `.env` がコミットされそう | `.gitignore` の `.env*` と `!.env.example` を確認 |
+
+### Windowsの場合
+
+```powershell
+chcp 65001
+git config --global core.quotepath false
+```
+
+`cp` の代わりに `Copy-Item .env.example .env`（PowerShell）または `copy .env.example .env`（cmd）を使ってください。
+
+## 9. AI API（#1773で選定中）
+
+- 採用APIが決まり次第、APIキーは `.env.local` に置く
+- `.env.local` は `.gitignore` の `.env*` で除外されている。コミットしない
+- APIキーはサーバサイド（Next.jsのAPIルート）からのみ使う。クライアント側に置かない
+
+## 10. 参考コマンド
+
+```bash
+# 状態確認
+git status
+npm run build
+
+# DB
+docker compose ps
+docker compose logs -f db
+docker compose exec db psql -U aivengers -d aivengers
+
+# 停止（データは残る）
+docker compose down
+
+# 完全リセット（データは消える）
+docker compose down -v
+```
