@@ -57,6 +57,35 @@ describe('logger', () => {
     expect(localStorage.getItem(SESSION_KEY)).toBeNull();
   });
 
+  it('records session_start automatically when an event arrives before startSession', () => {
+    enterStep('step1');
+
+    const logs = getLogs();
+
+    expect(logs.map((log) => log.event_type)).toEqual([
+      EVENT.SESSION_START,
+      EVENT.STEP_ENTER,
+    ]);
+    expect(logs[0].session_id).toMatch(/^s_[0-9a-f]{8}$/);
+    expect(logs[0].session_id).toBe(logs[1].session_id);
+  });
+
+  it('does not record session_end when no session is active', () => {
+    endSession();
+    expect(getLogs()).toEqual([]);
+  });
+
+  it('does not create a new session on repeated endSession', () => {
+    startSession();
+    endSession();
+    endSession();
+
+    expect(getLogs().map((log) => log.event_type)).toEqual([
+      EVENT.SESSION_START,
+      EVENT.SESSION_END,
+    ]);
+  });
+
   it('clearLogs empties the log storage', () => {
     startSession();
     clearLogs();

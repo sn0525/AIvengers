@@ -82,16 +82,17 @@ function writeLogs(logs: LogRow[]): void {
   }
 }
 
-function getSessionId(): string {
+function ensureSessionId(): { id: string; created: boolean } {
   try {
     let id = localStorage.getItem(SESSION_KEY);
     if (!id) {
       id = newSessionId();
       localStorage.setItem(SESSION_KEY, id);
+      return { id, created: true };
     }
-    return id;
+    return { id, created: false };
   } catch {
-    return 's_unknown';
+    return { id: 's_unknown', created: false };
   }
 }
 
@@ -107,10 +108,25 @@ function record(eventType: EventType, options: RecordOptions = {}): void {
   const { step = '', specialist = '', promptLength = '' } = options;
   try {
     const logs = readLogs();
-    const lastId = logs.length ? logs[logs.length - 1].log_id : 0;
+    const { id: sessionId, created } = ensureSessionId();
+    let lastId = logs.length ? logs[logs.length - 1].log_id : 0;
+
+    // セッション開始前に工程操作などが来た場合は、session_start を先に自動記録する
+    if (created) {
+      logs.push({
+        log_id: ++lastId,
+        session_id: sessionId,
+        occurred_at: nowIso(),
+        event_type: EVENT.SESSION_START,
+        step: '',
+        specialist: '',
+        prompt_length: '',
+      });
+    }
+
     logs.push({
-      log_id: lastId + 1,
-      session_id: getSessionId(),
+      log_id: ++lastId,
+      session_id: sessionId,
       occurred_at: nowIso(),
       event_type: eventType,
       step,
@@ -151,8 +167,15 @@ export function logQuestion(step: string, specialist: string, promptText = ''): 
 }
 
 export function endSession(): void {
-  record(EVENT.SESSION_END);
   if (!isBrowser()) return;
+  let hasSession = false;
+  try {
+    hasSession = Boolean(localStorage.getItem(SESSION_KEY));
+  } catch {
+    return;
+  }
+  if (!hasSession) return;
+  record(EVENT.SESSION_END);
   try {
     localStorage.removeItem(SESSION_KEY);
   } catch {}
