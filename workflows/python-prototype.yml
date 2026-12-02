@@ -1,0 +1,19 @@
+# prototype/python（Python試作）専用のCI。Node側のCIとは独立。APIキー・実APIは不要。
+name: python-prototype
+on:
+  push:
+    paths: ["prototype/python/**", ".github/workflows/python-prototype.yml"]
+  pull_request:
+    paths: ["prototype/python/**", ".github/workflows/python-prototype.yml"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prototype/python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest discover -s tests -v
