@@ -1,0 +1,6 @@
+.env
+aivengers.db
+*.db
+__pycache__/
+*.pyc
+.venv/
