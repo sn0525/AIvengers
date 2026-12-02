@@ -1,4 +1,5 @@
 -- PostgreSQL版（未検証の参考用）。SQLite版 schema.sql と同じ構造。
+-- 注意: server.py はこのファイルを使わない（SQLite専用）。本番DB（PostgreSQL17+pgvector, #1774）への適用は未実施。
 CREATE TABLE IF NOT EXISTS users (id SERIAL PRIMARY KEY, display_name VARCHAR(50) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS projects (id SERIAL PRIMARY KEY, name VARCHAR(100) NOT NULL, created_at TIMESTAMP NOT NULL DEFAULT now());
 CREATE TABLE IF NOT EXISTS experts (id SERIAL PRIMARY KEY, name VARCHAR(30) NOT NULL, role_definition TEXT NOT NULL, personality TEXT, system_prompt TEXT NOT NULL);
