@@ -1,21 +1,6 @@
-#エディタ
-.vscode/
-.idea/
-.DS_Store
-
-#依存関係
-node_modules/
-
-# Next.js
-.next/
-out/
-build/
-
-#環境変数(秘密情報)
 .env
-.env.local
-.env.*.local
-
-#ログ
-*.log
-npm-debug.log*
+aivengers.db
+*.db
+__pycache__/
+*.pyc
+.venv/
