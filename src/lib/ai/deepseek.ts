@@ -36,12 +36,49 @@ type DeepSeekConfig = {
   maxRetries: number;
 };
 
+const PLACEHOLDER_API_KEYS = new Set([
+  'your_api_key_here',
+  'APIキー入力',
+  'ここに取得したAPIキー',
+]);
+
+function getConfiguredApiKey(): string | undefined {
+  const key = process.env.DEEPSEEK_API_KEY?.trim();
+  if (!key || PLACEHOLDER_API_KEYS.has(key)) return undefined;
+  return key;
+}
+
 export function isDeepSeekConfigured(): boolean {
-  return Boolean(process.env.DEEPSEEK_API_KEY?.trim());
+  return Boolean(getConfiguredApiKey());
+}
+
+export type AiProviderLabel = 'deepseek' | 'gemini' | 'openai_compatible';
+
+export function getAiProviderLabel(): AiProviderLabel {
+  const explicit = process.env.AI_PROVIDER?.trim().toLowerCase();
+  if (
+    explicit === 'deepseek' ||
+    explicit === 'gemini' ||
+    explicit === 'openai_compatible'
+  ) {
+    return explicit;
+  }
+  if (explicit === 'openai') return 'openai_compatible';
+
+  const baseUrl = process.env.DEEPSEEK_BASE_URL?.trim() ?? '';
+  if (baseUrl.includes('generativelanguage.googleapis.com')) return 'gemini';
+  if (
+    baseUrl.includes('openai.com') ||
+    baseUrl.includes('groq.com') ||
+    baseUrl.includes('openrouter.ai')
+  ) {
+    return 'openai_compatible';
+  }
+  return 'deepseek';
 }
 
 export function getDeepSeekConfig(): DeepSeekConfig {
-  const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
+  const apiKey = getConfiguredApiKey();
   if (!apiKey) {
     throw new AiError(
       'AI_NOT_CONFIGURED',

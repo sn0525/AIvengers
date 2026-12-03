@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  AiError,
   chatCompletion,
+  getAiProviderLabel,
   isDeepSeekConfigured,
   streamChatCompletion,
 } from './deepseek';
@@ -26,6 +26,19 @@ describe('deepseek', () => {
     expect(isDeepSeekConfigured()).toBe(true);
     vi.stubEnv('DEEPSEEK_API_KEY', '');
     expect(isDeepSeekConfigured()).toBe(false);
+    vi.stubEnv('DEEPSEEK_API_KEY', 'your_api_key_here');
+    expect(isDeepSeekConfigured()).toBe(false);
+  });
+
+  it('detects the provider label from AI_PROVIDER or the base URL', () => {
+    expect(getAiProviderLabel()).toBe('deepseek');
+    vi.stubEnv(
+      'DEEPSEEK_BASE_URL',
+      'https://generativelanguage.googleapis.com/v1beta/openai',
+    );
+    expect(getAiProviderLabel()).toBe('gemini');
+    vi.stubEnv('AI_PROVIDER', 'openai_compatible');
+    expect(getAiProviderLabel()).toBe('openai_compatible');
   });
 
   it('returns text and usage on success', async () => {

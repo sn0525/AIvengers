@@ -179,6 +179,21 @@ DEEPSEEK_MAX_RETRIES=1
 
 - `.env.local` は `.gitignore` の `.env*` で除外されている。**コミットしない**
 - APIキーは**サーバー側（Next.jsのAPIルート）のみ**で使う。`NEXT_PUBLIC_` を付けない
+- `.env` に `.env.example` をコピーした場合、`DEEPSEEK_*` の行は削除してください。プレースホルダのままでは `configured: false` になります
+
+#### Geminiで試す場合（暫定）
+
+```dotenv
+DEEPSEEK_API_KEY=GeminiのAPIキー
+DEEPSEEK_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+DEEPSEEK_MODEL=gemini-2.5-flash
+DEEPSEEK_TIMEOUT_MS=30000
+DEEPSEEK_MAX_RETRIES=1
+```
+
+- 変数名はDeepSeekのままですが、OpenAI互換のためGeminiでも動きます
+- `/health` の `provider` はベースURLから `gemini` と判定されます
+- 評価実験ではDeepSeekに固定し、Geminiは開発確認用にしてください
 - キーをチャット・PR・Wiki・スクリーンショットに貼らない
 - キーがない場合、`/api/v1/health` は `ai.configured: false` を返し、AI送信時だけエラーになる（画面自体は動く）
 - API仕様：[docs/design/api-design.md](design/api-design.md)
