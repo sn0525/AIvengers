@@ -853,22 +853,20 @@ DeepSeekのSSEを読み、`choices[0].delta.content` を `delta` イベントと
 
 ---
 
-## 9. DBの前提と不足分
+## 9. DBの前提と実装状況
 
 ### 9.1 既存（#1783で追加済み）
 
 `users` / `specialists` / `chats` / `messages` / `artifacts` / `event_logs`
 
-### 9.2 不足（#3385で追加）
+### 9.2 追加済み（#3385 / db/migrations/0008〜0011）
 
 - `projects`
 - `project_phases`
 - `shared_context`
 - `chats.project_id`
 
-APIのプロジェクト・工程・共有コンテキストは、#3385のマイグレーション完了後に実装する。
-
-### 9.3 追加する列の案
+### 9.3 追加したテーブル（適用済み）
 
 ```sql
 -- projects
@@ -895,6 +893,20 @@ CREATE INDEX chats_project_updated_idx ON chats (project_id, updated_at DESC)
 - `chats.project_id` は移行のためNULL許容。新規作成時は必須。
 - seedの既存チャットはテスト用プロジェクトに紐付ける。
 - `messages` のトークン数・レイテンシは、必要になったら別マイグレーションで追加する（MVPはレスポンス返却のみ）。
+
+### 9.4 基盤の実装状況（2026-12-03）
+
+| 領域 | 状態 |
+|---|---|
+| `GET /api/v1/health` | 実装済み（DB・AI設定確認） |
+| `GET/POST /api/v1/projects` | 実装済み |
+| `GET/PATCH/DELETE /api/v1/projects/{id}` | 実装済み |
+| `GET /api/v1/projects/{id}/phases` | 実装済み |
+| `PATCH /api/v1/projects/{id}/phases/{phaseId}` | 実装済み（状態遷移・二重進行ガード） |
+| DeepSeekクライアント / プロンプト組み立て | 実装済み（ユニットテスト） |
+| チャット・メッセージ・成果物・共有コンテキスト | 未実装（次の実装） |
+
+`db/migrations/0001〜0011` はCIのPostgreSQLサービスで適用し、`scripts/check-db.mjs` で検証している。
 
 ---
 
@@ -933,7 +945,7 @@ CREATE INDEX chats_project_updated_idx ON chats (project_id, updated_at DESC)
 
 ## 12. 実装順とチケット
 
-1. **#3385**：projects / project_phases / shared_context / chats.project_id のマイグレーション
+1. ~~**#3385**：projects / project_phases / shared_context / chats.project_id のマイグレーション~~（完了）
 2. **#1780（本仕様）**：型定義・バリデーション・APIルートの雛形
 3. **#1783**：DB接続（`pg`）とリポジトリ層
 4. **DeepSeekクライアント**：`src/lib/ai/deepseek.ts`（サーバー専用）
