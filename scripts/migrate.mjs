@@ -1,6 +1,6 @@
 // マイグレーション実行スクリプト。db/migrations/*.sql を番号順に、未適用のものだけ流す。
-// 使い方: npm i pg してから  node --env-file=.env scripts/migrate.mjs
-// 必要な環境変数: DATABASE_URL(例: postgres://user:password@localhost:5432/dbname)
+// 使い方: npm run db:migrate / npm run db:migrate -- --seed
+// 必要な環境変数: DATABASE_URL(例: postgres://user:password@localhost:5433/dbname)
 // 追加の引数 --seed を付けると、適用後に db/seed/dev_seed.sql も流す(開発用)。
 
 import { readdir, readFile } from "node:fs/promises";
@@ -57,8 +57,16 @@ try {
   if (process.exitCode !== 1) {
     console.log(count === 0 ? "適用するマイグレーションはありません。" : `${count} 件を適用しました。`);
     if (process.argv.includes("--seed")) {
-      await client.query(await readFile(seedFile, "utf8"));
-      console.log("開発用の初期データを投入しました。");
+      try {
+        await client.query("BEGIN");
+        await client.query(await readFile(seedFile, "utf8"));
+        await client.query("COMMIT");
+        console.log("開発用の初期データを投入しました。");
+      } catch (err) {
+        await client.query("ROLLBACK");
+        console.error(`初期データ投入に失敗: ${err.message}`);
+        process.exitCode = 1;
+      }
     }
   }
 } finally {

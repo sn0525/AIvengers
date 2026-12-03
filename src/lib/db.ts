@@ -1,20 +1,49 @@
-// src/lib/db.ts
-// PostgreSQL への接続(サーバー側だけで使う)。画面(クライアント)からは import しないこと。
-// 接続先は環境変数 DATABASE_URL から読む。コードに直書きしない(#1784, #1813)。
+import { Pool, type PoolClient, type QueryResult, type QueryResultRow } from 'pg';
 
-import { Pool } from 'pg';
-
-// 開発中は、ファイルを保存するたびにモジュールが読み込み直される。
-// そのたびに接続を作らないよう、globalThis に1つだけ持たせる。
-const globalForPg = globalThis as unknown as { pgPool?: Pool };
+const globalForDb = globalThis as unknown as { aivengersPool?: Pool };
 
 export function getPool(): Pool {
-  if (!globalForPg.pgPool) {
-    const connectionString = process.env.DATABASE_URL;
-    if (!connectionString) {
-      throw new Error('DATABASE_URL が設定されていません');
-    }
-    globalForPg.pgPool = new Pool({ connectionString, max: 5 });
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error('DATABASE_URL が設定されていません');
   }
-  return globalForPg.pgPool;
+  if (!globalForDb.aivengersPool) {
+    globalForDb.aivengersPool = new Pool({
+      connectionString,
+      max: 10,
+      idleTimeoutMillis: 30_000,
+    });
+  }
+  return globalForDb.aivengersPool;
+}
+
+export async function query<T extends QueryResultRow = QueryResultRow>(
+  text: string,
+  params: unknown[] = [],
+): Promise<QueryResult<T>> {
+  return getPool().query<T>(text, params);
+}
+
+export async function withTransaction<T>(
+  fn: (client: PoolClient) => Promise<T>,
+): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function closePool(): Promise<void> {
+  if (globalForDb.aivengersPool) {
+    await globalForDb.aivengersPool.end();
+    globalForDb.aivengersPool = undefined;
+  }
 }

@@ -136,7 +136,7 @@ docker compose exec db psql -U aivengers -d aivengers -tAc \
 |---|---|---|---|---|---|
 | 永田 | macOS 26.5.1 (arm64) | 29.4.0 | v24.22.1 | VS Code 1.138.0 | あり（2.50.1） |
 | 山口 |  |  |  |  |  |
-| 大久保 |  |  |  |  |  |
+| 大久保 | Windows 11 (x64) | 29.9.2 | v24.22.2 | VS Code 1.141.0 | あり（2.56.0） |
 | 河野 | Windows11 (x64)  | 29.9.2 | v24.22.2 | VS Code 1.130.0 | あり (2.56.0)  |
 
 > 永田の `node -v` はホームディレクトリでの計測値（v24.22.1）です。リポジトリ内でVoltaにより v24.22.2 に切り替わるか確認してください。
@@ -163,11 +163,60 @@ git config --global core.quotepath false
 
 `cp` の代わりに `Copy-Item .env.example .env`（PowerShell）または `copy .env.example .env`（cmd）を使ってください。
 
-## 9. AI API（#1773で選定中）
+## 9. AI API（DeepSeek）
 
-- 採用APIが決まり次第、APIキーは `.env.local` に置く
-- `.env.local` は `.gitignore` の `.env*` で除外されている。コミットしない
-- APIキーはサーバサイド（Next.jsのAPIルート）からのみ使う。クライアント側に置かない
+AI APIは **DeepSeek**（OpenAI互換）を使います。APIキーは取得済みです。
+
+`.env.local` に以下を設定してください。
+
+```dotenv
+DEEPSEEK_API_KEY=取得したAPIキー
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_TIMEOUT_MS=30000
+DEEPSEEK_MAX_RETRIES=1
+```
+
+- `.env.local` は `.gitignore` の `.env*` で除外されている。**コミットしない**
+- APIキーは**サーバー側（Next.jsのAPIルート）のみ**で使う。`NEXT_PUBLIC_` を付けない
+- `.env` に `.env.example` をコピーした場合、`DEEPSEEK_*` の行は削除してください。プレースホルダのままでは `configured: false` になります
+
+#### Geminiで試す場合（暫定）
+
+```dotenv
+DEEPSEEK_API_KEY=GeminiのAPIキー
+DEEPSEEK_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+DEEPSEEK_MODEL=gemini-2.5-flash
+DEEPSEEK_TIMEOUT_MS=30000
+DEEPSEEK_MAX_RETRIES=1
+```
+
+- 変数名はDeepSeekのままですが、OpenAI互換のためGeminiでも動きます
+- `/health` の `provider` はベースURLから `gemini` と判定されます
+- 評価実験ではDeepSeekに固定し、Geminiは開発確認用にしてください
+- キーをチャット・PR・Wiki・スクリーンショットに貼らない
+- キーがない場合、`/api/v1/health` は `ai.configured: false` を返し、AI送信時だけエラーになる（画面自体は動く）
+- API仕様：[docs/design/api-design.md](design/api-design.md)
+- 利用量はDeepSeekの残高に依存する。残高不足（402）は `AI_QUOTA_EXCEEDED` として扱う
+
+### API基盤の確認
+
+DBを起動・マイグレーションしてから、開発サーバを起動します。
+
+```bash
+npm run db:migrate -- --seed
+npm run dev
+```
+
+```bash
+curl http://localhost:3000/api/v1/health
+curl http://localhost:3000/api/v1/projects
+```
+
+- `health` が `status: ok`、`db: ok`、`ai.configured: true` なら基盤は動作しています
+- `projects` にseedの「動作確認用プロジェクト」が返れば、DB接続とAPIが動作しています
+- プロジェクト作成・工程更新のAPIも実装済みです
+- API仕様：[docs/design/api-design.md](design/api-design.md)
 
 ## 10. 参考コマンド
 
