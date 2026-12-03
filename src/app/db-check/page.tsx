@@ -33,7 +33,7 @@ export default function DbCheckPage() {
   useEffect(() => {
     let ignore = false; // 画面を離れたあとに届いた結果は使わない
 
-    fetch('/api/specialists', { cache: 'no-store' })
+    fetch('/api/v1/specialists', { cache: 'no-store' })
       .then(async (res) => ({ ok: res.ok, body: await res.json() }))
       .then(({ ok, body }) => {
         if (ignore) return;
@@ -48,7 +48,7 @@ export default function DbCheckPage() {
           });
           return;
         }
-        setState({ status: 'ok', specialists: body.specialists });
+        setState({ status: 'ok', specialists: body.items });
       })
       .catch(() => {
         if (ignore) return;
