@@ -1,6 +1,9 @@
 import { connection, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { isDeepSeekConfigured } from '@/lib/ai/deepseek';
+import {
+  getAiProviderLabel,
+  isDeepSeekConfigured,
+} from '@/lib/ai/deepseek';
 
 
 export async function GET() {
@@ -21,7 +24,7 @@ export async function GET() {
       status: db === 'ok' ? 'ok' : 'degraded',
       db,
       ai: {
-        provider: 'deepseek',
+        provider: getAiProviderLabel(),
         model,
         configured,
       },

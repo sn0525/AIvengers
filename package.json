@@ -9,7 +9,7 @@
     "lint": "eslint",
     "test": "vitest run",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
-    "db:check": "node scripts/check-db.mjs"
+    "db:check": "node --env-file=.env scripts/check-db.mjs"
   },
   "dependencies": {
     "next": "16.4.5",
