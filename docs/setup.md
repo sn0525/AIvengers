@@ -184,6 +184,25 @@ DEEPSEEK_MAX_RETRIES=1
 - API仕様：[docs/design/api-design.md](design/api-design.md)
 - 利用量はDeepSeekの残高に依存する。残高不足（402）は `AI_QUOTA_EXCEEDED` として扱う
 
+### API基盤の確認
+
+DBを起動・マイグレーションしてから、開発サーバを起動します。
+
+```bash
+npm run db:migrate -- --seed
+npm run dev
+```
+
+```bash
+curl http://localhost:3000/api/v1/health
+curl http://localhost:3000/api/v1/projects
+```
+
+- `health` が `status: ok`、`db: ok`、`ai.configured: true` なら基盤は動作しています
+- `projects` にseedの「動作確認用プロジェクト」が返れば、DB接続とAPIが動作しています
+- プロジェクト作成・工程更新のAPIも実装済みです
+- API仕様：[docs/design/api-design.md](design/api-design.md)
+
 ## 10. 参考コマンド
 
 ```bash
