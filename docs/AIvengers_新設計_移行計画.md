@@ -1,0 +1,206 @@
+# AIvengers 新設計 移行計画（既存リポジトリ適用版）
+
+**決定**: 2026-12-03、3 ペイン UI・新 API・新 DB に寄せる（新設計）。
+**ただし、既存の `/api/v1`・既存テーブル・既存テストは削除しない。** 新設計を `ws_` 接頭辞で並行追加し、失敗したら `main` に戻せるようにする。
+
+対象: `/Users/sn/sotsuken/GitHub/AIvengers`（`sn0525/AIvengers`）
+ブランチ: `feat/workspace-v2`（作成済み）
+
+---
+
+## 1. 現状（2026-12-03 12:13 時点）
+
+| 項目 | 状態 |
+|---|---|
+| Git | `main` / clean / 最新 `9f0c837`（PR #20） |
+| Node | v24.22.2（Volta 指定と一致） |
+| DB | `aivengers-db` が `Up (healthy)`、port 5433 |
+| テスト | 26 件すべて成功 |
+| ビルド | 成功。`/api/v1/health`・`/api/v1/projects`・`/api/v1/projects/[id]/phases` が動作 |
+| UI | `/` は create-next-app の初期画面。`/experiment` はログ機能の手動テストページ |
+| 既存設計 | `docs/design/api-design.md`（`/api/v1`、PM/SE/UI-UX/DB/QA、S1〜S8） |
+| 未実装 | チャット・メッセージ・成果物・共有コンテキスト |
+
+---
+
+## 2. 共存ルール（既存を壊さない）
+
+| 領域 | 既存 | 新設計 | 備考 |
+|---|---|---|---|
+| 画面 | `/`（初期画面）、`/experiment`（テスト） | `/` を 3 ペインに置換。`/experiment` は P7 で新実験画面に置換 | 旧テストは P7 で `/experiment/legacy` に退避 |
+| API | `/api/v1/*` | `/api/workspace/*` | 旧 API は残す。新 UI は新 API のみ使う |
+| DB | `users` / `specialists` / `chats` / `messages` / `artifacts` / `event_logs` / `projects` / `project_phases` / `shared_context` | `ws_*` 接頭辞の新テーブル | 既存テーブルは変更しない |
+| 専門 AI | `specialists` テーブル（PM/SE/UI-UX/DB/QA） | `src/lib/workspace/agents.ts` の静的 5 体（企画/設計/実装/検証/統合） | 新 UI は静的定義を使う。DB の specialists は旧 API 用に残す |
+| DB 接続 | `src/lib/db.ts`（`pg`） | そのまま再利用 | `postgres` パッケージは追加しない |
+| DeepSeek | `src/lib/ai/deepseek.ts`（stream 対応済み） | 拡張して再利用 | `reasoning_content` / `thinking` / usage を追加 |
+| ログ | `src/lib/logger.ts`（localStorage） | 新実験は `src/lib/workspace/experiment-client.ts` | 旧 logger は残す |
+| 環境変数 | `.env`（DB）と `.env.local`（AI）の分離 | 維持 | 新変数もこの分離に従う |
+| Next 設定 | `cacheComponents: true` | 維持 | 新ページはクライアント fetch か `force-dynamic` で対応 |
+| 名称 | `AIvengers` | 画面表記も **AIvengers** に統一 | 設計書の「Aivengers」は文書名としてのみ |
+
+---
+
+## 3. 新テーブル（`db/migrations/0012_workspace_core.sql`）
+
+既存の `schema_migrations` に `0012_...` として追加する。`001_init.sql` は作らない。
+
+| 新テーブル | 用途 | 主な列 |
+|---|---|---|
+| `ws_projects` | プロジェクト | id, name, description |
+| `ws_steps` | 工程 | project_id, ordinal, name, status |
+| `ws_documents` | 資料 | project_id, title, kind, content, status |
+| `ws_chunks` | 検索単位 | document_id, heading, content, embedding vector(384) |
+| `ws_conversations` | 会話 | project_id, title, condition, experiment_session_id |
+| `ws_messages` | 発言 | conversation_id, role, expert_id, content, reasoning, tokens |
+| `ws_runs` | 実行 | conversation_id, mode, condition, model, status, cost |
+| `ws_run_steps` | エージェント単位 | run_id, expert_id, ordinal, status, content |
+| `ws_citations` | 引用 | message_id, chunk_id, marker, quote |
+| `ws_artifacts` | 成果物 | project_id, title, kind, content |
+| `ws_decisions` | 決定事項 | project_id, code, body, status |
+| `ws_participants` | 被験者 | code, order_index |
+| `ws_experiment_sessions` | 条件×課題 | participant_id, condition, task_no, position, status |
+| `ws_experiment_events` | 操作ログ | event_uid, session_id, type, payload, occurred_at |
+| `ws_sus_responses` | SUS | participant_id, answers, score |
+| `ws_evaluations` | ルーブリック | participant_id, condition, rater, 4 観点 |
+
+**注意**
+- `vector(384)` を使うため、`create extension if not exists vector;` を先頭に置く（既存で有効）。
+- `alter database` は使わない（マイグレーションはトランザクション内で実行されるため）。
+- `ws_` の外部キーは `ws_` 内で完結させる。既存テーブルとは結合しない。
+- 既存 `projects` と名前が似るので、SQL では必ず `ws_` を付ける。
+
+---
+
+## 4. 新 API（`/api/workspace/*`）
+
+| メソッド | パス | 用途 |
+|---|---|---|
+| GET | `/api/workspace/health` | DB・DeepSeek 設定の確認 |
+| POST | `/api/workspace/chat` | SSE で回答生成 |
+| GET/POST | `/api/workspace/documents` | 資料一覧・取り込み |
+| DELETE | `/api/workspace/documents/[id]` | 資料削除 |
+| GET/POST | `/api/workspace/conversations` | 会話一覧・作成 |
+| GET | `/api/workspace/conversations/[id]` | 会話復元 |
+| GET/POST | `/api/workspace/artifacts` | 成果物 |
+| GET/POST | `/api/workspace/decisions` | 決定事項 |
+| POST | `/api/workspace/experiment/participants` | 被験者作成 |
+| GET | `/api/workspace/experiment/participants/[code]` | 次セッション取得 |
+| POST | `/api/workspace/experiment/events` | イベント送信 |
+| POST | `/api/workspace/experiment/sus` | SUS |
+| GET | `/api/workspace/research/overview` | 集計 |
+| GET | `/api/workspace/research/export` | CSV |
+
+旧 `/api/v1/*` はそのまま。新 UI からは呼ばない。
+
+---
+
+## 5. フェーズ（P0'〜P8'）
+
+| フェーズ | 内容 | 目安 | 完了条件 |
+|---|---|---|---|
+| P0' | ブランチ・依存・トークン・3 ペイン静的 UI・health | 0.5 日 | `/` が 3 ペイン。`/api/workspace/health` が返る。build/test/lint 成功 |
+| P1' | `0012_workspace_core.sql`・`ws` リポジトリ・シード | 0.5 日 | `npm run db:migrate` で `ws_*` 作成。既存テーブル無傷 |
+| P2' | UI 状態（空/実行中/失敗/根拠なし）・レスポンシブ・a11y | 1 日 | 5 状態を切替確認。1024/1280/1600 で崩れない |
+| P3' | 単一 AI チャット（SSE・保存・停止） | 1 日 | 1.5 秒以内に最初のトークン。`ws_messages` / `ws_runs` 保存 |
+| P4' | 5 体の専門 AI・マルチエージェント | 1 日 | 5 体が順に表示。1 体失敗でも統合 |
+| P5' | RAG（取り込み・埋め込み・引用） | 1.5 日 | 引用チップ→原文。hit@6 0.8 以上 |
+| P6' | 成果物・決定事項・タスク | 1 日 | CRUD・JSON 出力 |
+| P7' | 実験・ダッシュボード | 1.5 日 | P01 で 4 条件通し。CSV 一致 |
+| P8' | 仕上げ・E2E | 1 日 | check/build/E2E/デモ |
+
+**各フェーズの完了時に `npm run lint && npm test && npm run build` を実行する。** 既存 26 テストを壊さない。
+
+---
+
+## 6. P0' のプロンプト（Cline に貼る）
+
+```text
+あなたは AIvengers の実装者です。既存リポジトリを壊さず、新しい 3 ペイン UI の足場を作ってください。
+
+# 最初に読む
+- docs/AIvengers_新設計_移行計画.md（このファイル）
+- docs/Aivengers_卒業研究設計書.md の §4（UI）、§5.2（ディレクトリ）、§5.6（スクリプト）
+- 既存の src/app/layout.tsx、src/app/globals.css、src/lib/db.ts、src/lib/ai/deepseek.ts
+- docs/design/api-design.md の §9.4（既存実装の範囲）
+
+# 前提
+- ブランチ: feat/workspace-v2（すでに作成済み。切り替え済みか確認する）
+- 既存の /api/v1、db/migrations/0001〜0011、既存テスト、docs/design は変更しない。
+- 既存の src/lib/db.ts、src/lib/ai/deepseek.ts、src/lib/logger.ts は残す。
+- .env / .env.local は編集しない。.env.example に追記するだけ。
+- 画面表記は「AIvengers」に統一する。
+- Node 24.22.2 / Next 16.4.5 / Tailwind 4 / pg を使う。postgres パッケージは追加しない。
+
+# 今回の範囲（P0' のみ）
+1. 依存を追加:
+   npm i zod lucide-react react-markdown remark-gfm clsx tailwind-merge server-only
+2. src/app/globals.css を §4.6 のデザイントークンに置き換える。
+   - @import "tailwindcss"; は残す。
+   - body は paper 背景・ink 文字・日本語フォント。
+3. src/app/layout.tsx:
+   - Geist の Google Fonts を外し、system の日本語フォントにする。
+   - lang="ja"、metadata を AIvengers に変更。
+   - LayoutProps<"/"> の型は残す。
+4. src/lib/workspace/agents.ts:
+   - 5 体（planner / architect / engineer / critic / integrator）の id・name・short・color・systemPrompt の雛形。
+   - まだ API は呼ばない。
+5. src/lib/workspace/mock.ts:
+   - プロジェクト 1 件、工程 5 件、会話 1 件、回答 1 件のサンプル。
+6. src/components/workspace/:
+   - WorkspaceShell / TopBar / LeftRail / ChatPanel / ContextPanel / StatusBar。
+   - 3 ペイン: 左 272px、中央可変（最小 600px）、右 356px、上 64px、下 30px。
+   - 色は §4.6 のトークンのみ。hex を直書きしない。
+   - 静的データでよい。API・DB はまだ呼ばない。
+7. src/app/page.tsx を WorkspaceShell に置き換える（create-next-app の初期画面を消す）。
+8. src/app/api/workspace/health/route.ts:
+   - { app: "ok", db: { ok, latencyMs }, ai: { configured, model } } を返す。
+   - 既存の query() と isDeepSeekConfigured() を再利用する。
+   - DB が落ちていても 200 で返す（画面を壊さない）。
+9. .env.example に次を追記（値はダミー）:
+   - EMBEDDING_PROVIDER / EMBEDDING_MODEL / EMBEDDING_DIM
+   - EXPERIMENT_MODEL / RESEARCH_PASSCODE
+10. npm run lint / npm test / npm run build を実行する。
+
+# 制約
+- 既存の /api/v1 と db/migrations を変更しない。
+- 既存テストを変更しない。
+- page.tsx 以外の既存画面（/experiment）を消さない。
+- any を使わない。@ts-ignore を使わない。
+- 外部 UI ライブラリを追加しない（lucide-react のみ）。
+- 画像は使わない。アイコンは SVG（lucide）でよい。
+
+# 完了条件
+- npm run dev で / が 3 ペインで表示される。
+- /api/workspace/health が 200 を返す。
+- /api/v1/health が今までどおり動く。
+- npm run lint / npm test / npm run build が成功する。
+- git status で、変更したファイルが今回の範囲だけになっている。
+
+# 報告
+変更ファイル、追加した依存、実行したコマンド、build の結果、残課題を 10 行以内で報告してください。
+```
+
+---
+
+## 7. リスクと戻し方
+
+| リスク | 対策 |
+|---|---|
+| 新 UI が間に合わない | 既存 `/api/v1` と DB は無傷。`git checkout main` で即戻せる |
+| 既存テストが壊れる | 各フェーズで `npm test` を実行。壊れたら新設計側を直す |
+| DB マイグレーションの衝突 | `0012` 以降の新ファイルのみ。既存ファイルは編集しない |
+| Tailwind のトークンが効かない | 既存の `@tailwindcss/turbopack` 設定を維持。`@theme` の書き方を §4.6 に合わせる |
+| Next 16 のキャッシュ | 新ページはクライアント fetch を基本にし、DB をサーバーで読む場合は `force-dynamic` |
+| 1 月に間に合わない | P5（RAG）と P7（実験）を最優先。P6 は落とせる |
+
+---
+
+## 8. 最初のチェックリスト
+
+- [ ] `git branch --show-current` が `feat/workspace-v2`
+- [ ] `npm run db:check` が成功（DB は起動済み）
+- [ ] `docs/Aivengers_新設計_移行計画.md` がリポジトリにある
+- [ ] Cline の設定が OpenAI Compatible / `deepseek-flash`
+- [ ] P0' のプロンプトを貼った
+- [ ] `npm run build` が通った
+- [ ] `/` の 3 ペインを目視した
