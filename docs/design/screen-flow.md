@@ -5,6 +5,7 @@ Redmine #1779 / 2026-12-02 時点。基本設計書・詳細設計書に合わ�
 - 画面一覧・動作一覧・未決事項：[screen-list.xlsx](./screen-list.xlsx)
 - 図の元データ：[screen-flow.mmd](./screen-flow.mmd)
 - 画像版：[screen-flow.png](./screen-flow.png)
+- API仕様：[api-design.md](./api-design.md)
 
 ```mermaid
 flowchart LR
