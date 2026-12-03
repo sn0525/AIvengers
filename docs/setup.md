@@ -163,11 +163,26 @@ git config --global core.quotepath false
 
 `cp` の代わりに `Copy-Item .env.example .env`（PowerShell）または `copy .env.example .env`（cmd）を使ってください。
 
-## 9. AI API（#1773で選定中）
+## 9. AI API（DeepSeek）
 
-- 採用APIが決まり次第、APIキーは `.env.local` に置く
-- `.env.local` は `.gitignore` の `.env*` で除外されている。コミットしない
-- APIキーはサーバサイド（Next.jsのAPIルート）からのみ使う。クライアント側に置かない
+AI APIは **DeepSeek**（OpenAI互換）を使います。APIキーは取得済みです。
+
+`.env.local` に以下を設定してください。
+
+```dotenv
+DEEPSEEK_API_KEY=取得したAPIキー
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_TIMEOUT_MS=30000
+DEEPSEEK_MAX_RETRIES=1
+```
+
+- `.env.local` は `.gitignore` の `.env*` で除外されている。**コミットしない**
+- APIキーは**サーバー側（Next.jsのAPIルート）のみ**で使う。`NEXT_PUBLIC_` を付けない
+- キーをチャット・PR・Wiki・スクリーンショットに貼らない
+- キーがない場合、`/api/v1/health` は `ai.configured: false` を返し、AI送信時だけエラーになる（画面自体は動く）
+- API仕様：[docs/design/api-design.md](design/api-design.md)
+- 利用量はDeepSeekの残高に依存する。残高不足（402）は `AI_QUOTA_EXCEEDED` として扱う
 
 ## 10. 参考コマンド
 
