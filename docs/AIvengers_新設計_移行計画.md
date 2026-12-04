@@ -182,6 +182,96 @@
 
 ---
 
+## 6.5 P1' のプロンプト（P0' 完了後）
+
+> **2026-12-04 追記（修正済み）**
+> 次の 4 点は P0' 後に修正済み。Cline は差分を確認し、既に直っていれば触らない。
+> - `.gitattributes` の heredoc 行
+> - `typecheck` / `check` scripts
+> - `.env.example` と health の `deepseek-flash`
+> - mock step code `01`〜`05`
+
+```text
+あなたは AIvengers の実装者です。P0' が完了したので、P1' として新設計の DB と読み取り API を追加してください。
+
+# 最初に読む
+- docs/AIvengers_新設計_移行計画.md の §3（新テーブル）と §5（フェーズ）
+- docs/Aivengers_卒業研究設計書.md の §6.3（DDL）と §6.5（シード）
+- 既存の db/migrations/0011_*.sql、scripts/migrate.mjs、src/lib/db.ts、src/lib/api/repository.ts
+- 既存の src/lib/workspace/mock.ts（step の code を確認）
+
+# 前提
+- ブランチ: feat/workspace-v2
+- 既存の /api/v1、db/migrations/0001〜0011、既存テスト、docs/design は変更しない。
+- 新テーブルはすべて ws_ 接頭辞。既存の projects / messages / artifacts などとは結合しない。
+- DB は既存の src/lib/db.ts（pg）を使う。postgres パッケージは追加しない。
+- .env / .env.local は編集しない。.env.example だけ更新する。
+- SQL はパラメータ化する。any / @ts-ignore を使わない。
+
+# 今回の範囲（P1' のみ）
+1. （修正済み・確認のみ）`.gitattributes` に heredoc 行が残っていないことを確認する。既に直っていれば触らない。
+2. （修正済み・確認のみ）package.json に `typecheck` / `check` があることを確認する。既に直っていれば触らない。
+3. db/migrations/0012_workspace_core.sql を作る:
+   - 先頭: create extension if not exists vector; create extension if not exists pg_trgm;
+   - 設計書 §6.3 の DDL を ws_ 接頭辞に置換して作成する。
+   - 対象: ws_projects / ws_steps / ws_documents / ws_chunks / ws_conversations /
+     ws_messages / ws_runs / ws_run_steps / ws_citations / ws_artifacts / ws_decisions /
+     ws_participants / ws_experiment_sessions / ws_experiment_events /
+     ws_sus_responses / ws_evaluations
+   - 必須の差分:
+     * ws_experiment_sessions に position int not null check (position between 1 and 4)
+     * ws_evaluations の 4 観点は accuracy / evidence / comprehensiveness / consistency
+     * ws_citations.chunk_id は on delete set null
+     * ws_conversations.experiment_session_id は ws_experiment_sessions を参照
+     * ws_chunks.embedding は vector(384)
+     * ws_experiment_events.event_uid は unique
+     * FK は ws_ 内で完結させる
+   - `alter database` は入れない（マイグレーションはトランザクション内で実行されるため）。
+   - schema_migrations は作らない（scripts/migrate.mjs が既に作る）。
+   - updated_at のトリガは、既存の set_updated_at() と衝突しないよう ws_touch_updated_at を新設し、
+     ws_projects / ws_conversations / ws_artifacts にだけ付ける。
+4. scripts/seed-workspace.mjs を作る:
+   - ws_projects に「AIvengers」を 1 件（既にあればスキップ）
+   - ws_steps に 5 件（ordinal 1〜5、2 番目を active）
+   - fixtures/order-system-spec.md を ws_documents に投入
+   - 見出し（# / ## / ###）で簡易チャンク化し、ws_chunks に保存（embedding は NULL）
+   - ws_decisions に D-01 / D-02
+   - 何度実行しても重複しない（on conflict / where not exists）
+5. package.json に "db:seed:workspace": "node --env-file=.env scripts/seed-workspace.mjs" を追加。
+6. src/lib/workspace/repository.ts:
+   - import 'server-only'
+   - getWorkspaceContext() を実装。ws_projects の先頭 1 件、ws_steps、ws_documents、
+     ws_decisions を返す。型を export する。
+   - 既存の query() を使う。
+7. src/app/api/workspace/context/route.ts:
+   - GET で getWorkspaceContext() を返す。
+   - プロジェクトが無ければ 404、例外は 500（{ error: { code, message } }）。
+   - `export const dynamic = 'force-dynamic'` を付ける。
+8. （修正済み・確認のみ）health の fallback と .env.example が `deepseek-flash` であることを確認する。既に直っていれば触らない。
+9. （修正済み・確認のみ）mock.ts の step code が `01`〜`05` であることを確認する。既に直っていれば触らない。
+
+# 制約
+- 既存の db/migrations 0001〜0011 を編集しない。
+- 既存の /api/v1 と既存テストを変更しない。
+- UI の構造・色は変えない（step code の表示だけ）。
+- 画像・外部ライブラリを追加しない。
+- ws_ テーブルに既存データを移行しない（新規の研究用データとして扱う）。
+
+# 完了条件
+- npm run db:migrate が成功し、0012 が適用される。
+- npm run db:seed:workspace が成功し、2 回実行しても件数が増えない。
+- npm run db:check が成功する。
+- psql で ws_projects 1 / ws_steps 5 / ws_documents 1 / ws_chunks 5 以上。
+- curl http://localhost:3000/api/workspace/context が 200 で project / steps / documents / decisions を返す。
+- /api/v1/health が今までどおり 200。
+- npm run typecheck / npm run lint / npm test / npm run build が成功する。
+- git status で、変更が今回の範囲だけになっている。
+
+# 報告
+適用した migration、ws_* の件数、context API の出力、既存テーブルの件数が変わっていないこと、
+実行したコマンドと build の結果を 10 行以内で報告してください。
+```
+
 ## 7. リスクと戻し方
 
 | リスク | 対策 |
