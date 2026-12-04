@@ -1,16 +1,40 @@
 import {
   mockAnswer,
-  mockDecisions,
   type WorkspaceCitation,
-  type WorkspaceDecision,
 } from "@/lib/workspace/mock";
+import type {
+  WorkspaceContext,
+  WorkspaceContextDecision,
+} from "@/lib/workspace/repository";
 import { cn } from "@/lib/utils/cn";
 
-const DECISION_STATUS_CLASS: Record<WorkspaceDecision["status"], string> = {
-  提案: "bg-amber-soft text-amber",
-  合意: "bg-teal-soft text-teal",
-  却下: "bg-rose-soft text-rose",
+const DECISION_STATUS_CLASS: Record<
+  WorkspaceContextDecision["status"],
+  string
+> = {
+  proposed: "bg-amber-soft text-amber",
+  agreed: "bg-teal-soft text-teal",
+  rejected: "bg-rose-soft text-rose",
 };
+
+const DECISION_STATUS_LABEL: Record<
+  WorkspaceContextDecision["status"],
+  string
+> = {
+  proposed: "提案",
+  agreed: "合意",
+  rejected: "却下",
+};
+
+const DATE_FORMATTER = new Intl.DateTimeFormat("ja-JP", {
+  month: "numeric",
+  day: "numeric",
+  timeZone: "Asia/Tokyo",
+});
+
+function formatDate(value: string): string {
+  return DATE_FORMATTER.format(new Date(value));
+}
 
 function HighlightedExcerpt({
   text,
@@ -63,39 +87,81 @@ function SourceCard({ citation }: { citation: WorkspaceCitation }) {
   );
 }
 
-export function ContextPanel() {
+export function ContextPanel({ context }: { context: WorkspaceContext | null }) {
+  if (!context) {
+    return (
+      <aside
+        aria-label="根拠と決定事項"
+        className="flex min-h-0 w-full flex-1 flex-col border-l border-line bg-surface"
+      >
+        <div className="flex flex-1 flex-col items-center justify-center px-6 py-10 text-center">
+          <p className="text-[11px] font-medium text-ink-2">
+            表示できる文脈がありません
+          </p>
+          <p className="mt-1 text-[10px] leading-[1.7] text-muted">
+            プロジェクトを作成すると、根拠と決定事項がここに表示されます。
+          </p>
+        </div>
+      </aside>
+    );
+  }
+
   const { citations, coverage } = mockAnswer;
+  const decisions = context.decisions;
 
   return (
     <aside
       aria-label="根拠と決定事項"
-      className="flex w-[356px] shrink-0 flex-col border-l border-line bg-surface"
+      className="flex min-h-0 w-full flex-1 flex-col border-l border-line bg-surface"
     >
       <div
-        role="group"
+        role="tablist"
         aria-label="右パネルの表示"
         className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2.5"
       >
-        <span
-          aria-current="true"
+        <button
+          type="button"
+          role="tab"
+          id="context-tab-evidence"
+          aria-selected={true}
+          aria-controls="context-evidence-panel"
           className="inline-flex items-center gap-1 rounded-button bg-blue-soft px-2.5 py-1 text-[10px] font-medium text-blue-ink"
         >
           根拠
           <span className="font-mono text-[9px]">{citations.length}</span>
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] text-muted">
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          aria-disabled="true"
+          title="成果物タブは P6' で実装予定です"
+          className="inline-flex cursor-not-allowed items-center gap-1 rounded-button px-2.5 py-1 text-[10px] text-muted"
+        >
           成果物
-          <span className="font-mono text-[9px] text-faint">1</span>
-        </span>
-        <span className="inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] text-muted">
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={false}
+          aria-disabled="true"
+          title="決定タブは P6' で実装予定です"
+          className="inline-flex cursor-not-allowed items-center gap-1 rounded-button px-2.5 py-1 text-[10px] text-muted"
+        >
           決定
           <span className="font-mono text-[9px] text-faint">
-            {mockDecisions.length}
+            {decisions.length}
           </span>
-        </span>
+        </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3">
+      <div
+        role="tabpanel"
+        id="context-evidence-panel"
+        aria-labelledby="context-tab-evidence"
+        tabIndex={0}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
+      >
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-[11px] font-bold text-ink">引用</h2>
           <span className="text-[9px] text-muted">回答内の [n] に対応</span>
@@ -158,37 +224,43 @@ export function ContextPanel() {
               決定事項
             </h2>
             <span className="text-[9px] text-muted">
-              最新 {mockDecisions.length} 件
+              最新 {decisions.length} 件
             </span>
           </div>
-          <ul className="mt-2 space-y-1.5">
-            {mockDecisions.map((decision) => (
-              <li
-                key={decision.id}
-                className="rounded-panel border border-line bg-surface px-2.5 py-2"
-              >
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[9px] text-muted">
-                    {decision.code}
-                  </span>
-                  <span
-                    className={cn(
-                      "rounded-chip px-1.5 py-0.5 text-[9px] font-medium",
-                      DECISION_STATUS_CLASS[decision.status],
-                    )}
-                  >
-                    {decision.status}
-                  </span>
-                  <span className="ml-auto text-[9px] text-muted">
-                    {decision.decidedAt}
-                  </span>
-                </div>
-                <p className="mt-1 text-[11px] leading-[1.7] text-ink-2">
-                  {decision.body}
-                </p>
-              </li>
-            ))}
-          </ul>
+          {decisions.length > 0 ? (
+            <ul className="mt-2 space-y-1.5">
+              {decisions.map((decision) => (
+                <li
+                  key={decision.id}
+                  className="rounded-panel border border-line bg-surface px-2.5 py-2"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[9px] text-muted">
+                      {decision.code}
+                    </span>
+                    <span
+                      className={cn(
+                        "rounded-chip px-1.5 py-0.5 text-[9px] font-medium",
+                        DECISION_STATUS_CLASS[decision.status],
+                      )}
+                    >
+                      {DECISION_STATUS_LABEL[decision.status]}
+                    </span>
+                    <span className="ml-auto text-[9px] text-muted">
+                      {formatDate(decision.createdAt)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-[1.7] text-ink-2">
+                    {decision.body}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-2 rounded-panel border border-line bg-surface-2 px-2.5 py-2 text-[10px] text-muted">
+              決定事項はまだありません
+            </p>
+          )}
         </section>
       </div>
     </aside>

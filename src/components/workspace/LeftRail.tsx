@@ -9,36 +9,50 @@ import {
   WORKSPACE_AGENTS,
   WORKSPACE_AGENT_COLOR_CLASS,
 } from "@/lib/workspace/agents";
-import {
-  mockDocuments,
-  mockProject,
-  mockSelectedAgentId,
-  mockSteps,
-  type WorkspaceStepStatus,
-} from "@/lib/workspace/mock";
+import type {
+  WorkspaceContext,
+  WorkspaceContextStep,
+} from "@/lib/workspace/repository";
+import { mockSelectedAgentId } from "@/lib/workspace/mock";
 import { cn } from "@/lib/utils/cn";
 
-const STEP_ICON: Record<WorkspaceStepStatus, typeof Check> = {
+const STEP_ICON: Record<WorkspaceContextStep["status"], typeof Check> = {
   done: Check,
   active: CircleDot,
   todo: Circle,
 };
 
-const STEP_TEXT_CLASS: Record<WorkspaceStepStatus, string> = {
+const STEP_TEXT_CLASS: Record<WorkspaceContextStep["status"], string> = {
   done: "text-ink-2",
   active: "text-blue-ink",
   todo: "text-muted",
 };
 
-export function LeftRail() {
-  const completedSteps = mockSteps.filter(
+const DATE_FORMATTER = new Intl.DateTimeFormat("ja-JP", {
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  timeZone: "Asia/Tokyo",
+});
+
+function formatDate(value: string): string {
+  return DATE_FORMATTER.format(new Date(value));
+}
+
+export function LeftRail({ context }: { context: WorkspaceContext | null }) {
+  const project = context?.project ?? null;
+  const steps = context?.steps ?? [];
+  const documents = context?.documents ?? [];
+  const completedSteps = steps.filter(
     (step) => step.status === "done",
   ).length;
+  const progress =
+    steps.length > 0 ? Math.round((completedSteps / steps.length) * 100) : 0;
 
   return (
     <aside
       aria-label="プロジェクトと専門 AI"
-      className="flex w-[272px] shrink-0 flex-col gap-5 overflow-y-auto overscroll-contain border-r border-line bg-rail px-4 py-5"
+      className="flex min-h-0 w-full flex-1 flex-col gap-5 overflow-y-auto overscroll-contain border-r border-line bg-rail px-4 py-5"
     >
       <section aria-labelledby="project-heading">
         <h2 id="project-heading" className="sr-only">
@@ -54,21 +68,22 @@ export function LeftRail() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-[13px] font-bold leading-[1.4] text-ink">
-                {mockProject.name}
+                {project?.name ?? "プロジェクトがありません"}
               </p>
               <p className="mt-0.5 font-mono text-[9px] text-muted">
-                {mockProject.period}
+                {project
+                  ? `開始 ${formatDate(project.createdAt)}`
+                  : "ws_ データ未作成"}
               </p>
             </div>
           </div>
           <p className="mt-2 text-[10px] leading-[1.6] text-muted">
-            {mockProject.description}
+            {project?.description ||
+              "npm run db:seed:workspace で研究用のプロジェクトを作成できます。"}
           </p>
           <div className="mt-3 flex items-center justify-between text-[9px] text-muted">
             <span>進捗</span>
-            <span className="font-mono text-ink-2">
-              {mockProject.progress}%
-            </span>
+            <span className="font-mono text-ink-2">{progress}%</span>
           </div>
           <div
             className="mt-1 h-1.5 overflow-hidden rounded-full bg-line"
@@ -76,12 +91,12 @@ export function LeftRail() {
             aria-label="プロジェクトの進捗"
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-valuenow={mockProject.progress}
-            aria-valuetext={`${mockProject.progress}%`}
+            aria-valuenow={progress}
+            aria-valuetext={`${progress}%`}
           >
             <div
               className="h-full rounded-full bg-blue"
-              style={{ width: `${mockProject.progress}%` }}
+              style={{ width: `${progress}%` }}
             />
           </div>
         </div>
@@ -96,11 +111,11 @@ export function LeftRail() {
             工程
           </h2>
           <span className="font-mono text-[9px] text-faint">
-            {completedSteps + 1} / {mockSteps.length}
+            完了 {completedSteps} / {steps.length}
           </span>
         </div>
         <ol aria-labelledby="steps-heading" className="mt-1.5 space-y-0.5">
-          {mockSteps.map((step) => {
+          {steps.map((step) => {
             const StepIcon = STEP_ICON[step.status];
             const isActive = step.status === "active";
             return (
@@ -131,7 +146,7 @@ export function LeftRail() {
                     {step.name}
                   </span>
                   <span className="ml-auto font-mono text-[9px] text-faint">
-                    {step.code}
+                    {String(step.ordinal).padStart(2, "0")}
                   </span>
                 </div>
               </li>
@@ -216,10 +231,12 @@ export function LeftRail() {
           >
             最近の資料
           </h2>
-          <span className="font-mono text-[9px] text-faint">3 件</span>
+          <span className="font-mono text-[9px] text-faint">
+            {documents.length} 件
+          </span>
         </div>
         <ul aria-labelledby="documents-heading" className="mt-1.5 space-y-1">
-          {mockDocuments.map((document) => (
+          {documents.map((document) => (
             <li
               key={document.id}
               className="flex items-start gap-2 rounded-button px-2 py-1.5"
@@ -234,7 +251,7 @@ export function LeftRail() {
                   {document.title}
                 </span>
                 <span className="block text-[9px] text-muted">
-                  {document.kind} · {document.updatedAt}
+                  {document.kind} · {document.chunkCount} チャンク
                 </span>
               </span>
             </li>

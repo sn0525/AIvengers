@@ -335,6 +335,79 @@
 変更ファイル、確認した画面幅、ドロワーの開閉、空/エラー状態の確認方法、残課題を 10 行以内で報告してください。
 ```
 
+## 6.7 P3' のプロンプト（P2' 完了後）
+
+```text
+あなたは AIvengers の実装者です。P3' として、単一の専門 AI とのチャットを実装してください。
+RAG・マルチエージェント・実験モードはまだ入れません。
+
+# 最初に読む
+- docs/AIvengers_新設計_移行計画.md の §5（P3'）
+- docs/Aivengers_卒業研究設計書.md の §7.4（API-06）、§7.5（SSE）、
+  §8.1（モデル）、§8.3.1（共通プロンプト）、§8.8（失敗時）
+- 既存の src/lib/ai/deepseek.ts、src/lib/db.ts、src/lib/workspace/repository.ts、
+  src/components/workspace/ChatPanel.tsx
+
+# 前提
+- ブランチ: feat/workspace-v2。P2' の UI と context API は動作済み。
+- ws_conversations / ws_messages / ws_runs / ws_run_steps は 0012 で作成済み。
+- 既存の /api/v1、migrations、既存テスト、/experiment は変更しない。
+- .env / .env.local は編集しない。モデルは DEEPSEEK_MODEL（現在 deepseek-flash）。
+- 回答は単一の専門 AI（既定は architect）。マルチは P4'、RAG は P5'。
+
+# 今回の範囲（P3' のみ）
+1. src/lib/ai/deepseek.ts:
+   - streamChatCompletion の StreamChunk に reasoning?: string を追加し、
+     delta.reasoning_content を読む。
+   - options に thinking?: boolean、reasoningEffort?: 'low' | 'high' | 'max' を追加。
+     未指定時は今までと同じリクエスト（既存テストを壊さない）。
+2. src/lib/workspace/chat-repository.ts:
+   - getOrCreateConversation(projectId): 最新の会話を返す。無ければ作成。
+   - listMessages(conversationId): user / assistant を時系列で返す。
+   - createMessage(...), createRun(...), finishRun(...), createRunStep(...)。
+   - query / withTransaction を使い、SQL はパラメータ化する。
+3. src/app/api/workspace/chat/route.ts:
+   - POST。zod で { conversationId?, projectId, message, expertId } を検証。
+   - user メッセージを保存 → ws_runs を running で作成 → SSE を返す。
+   - SSE: run / reasoning / delta / done / error（§7.5）。
+   - 完了時に assistant メッセージ、run の usage、run_steps を保存する。
+   - request.signal で中断し、部分回答を status='aborted' で保存する。
+   - 失敗時は error イベントと runs.status='error'。
+4. src/hooks/useChatStream.ts:
+   - POST → ReadableStream → SSE パース。AbortController で停止。
+5. src/components/workspace/ChatPanel.tsx を 'use client' にし、実データに差し替える:
+   - props で初期メッセージを受け取る。
+   - Composer を有効化。⌘↵ 送信、停止、再試行、自動スクロール。
+   - 回答本文は react-markdown + remark-gfm で表示（raw HTML は無効）。
+   - 実行中は送信不可、停止ボタン、エラー表示。
+   - 引用・AgentRunStrip は P3' では単一 AI の 1 件だけ表示（5 体は P4'）。
+6. src/app/page.tsx:
+   - getWorkspaceContext に加えて、getOrCreateConversation / listMessages を呼び、
+     ChatPanel に初期メッセージを渡す。
+7. src/lib/workspace/chat-sse.test.ts:
+   - SSE のパース（delta / reasoning / done / error）を純関数としてテストする。
+
+# 制約
+- 既存の /api/v1、db/migrations、既存テスト、/experiment を変更しない。
+- RAG（ws_documents / ws_chunks）をまだ使わない。
+- マルチエージェントをまだ実行しない（agent_count=1）。
+- 質問本文をログに出さない。API キーをクライアントに出さない。
+- any / @ts-ignore を使わない。
+
+# 完了条件
+- 画面から質問すると SSE で回答が表示される。
+- リロードしても会話が復元される。
+- 停止すると部分回答が残り、ws_runs.status='aborted' になる。
+- API キー未設定・429・タイムアウトで、UI にエラーと再試行が出る。
+- ws_messages / ws_runs / ws_run_steps に保存される。
+- npm run check / npm run build が成功する。
+- /api/v1/health が 200 のまま。
+
+# 報告
+SSE のイベント順、保存された message / run の件数、停止時の状態、
+確認したエラー、残課題を 10 行以内で報告してください。
+```
+
 ## 7. リスクと戻し方
 
 | リスク | 対策 |

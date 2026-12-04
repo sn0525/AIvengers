@@ -1,15 +1,15 @@
 import type { ReactNode } from "react";
-import { Check, Paperclip, Send } from "lucide-react";
+import { Check, FolderPlus, Paperclip, Send } from "lucide-react";
 import {
   WORKSPACE_AGENT_COLOR_CLASS,
   getWorkspaceAgent,
 } from "@/lib/workspace/agents";
+import type { WorkspaceContext } from "@/lib/workspace/repository";
 import {
   mockAnswer,
   mockConversation,
   mockQuestion,
   mockSelectedAgentId,
-  mockSteps,
 } from "@/lib/workspace/mock";
 import { cn } from "@/lib/utils/cn";
 
@@ -101,10 +101,43 @@ function AnswerBody({ content }: { content: string }) {
   );
 }
 
-export function ChatPanel() {
+export function ChatPanel({ context }: { context: WorkspaceContext | null }) {
+  if (!context) {
+    return (
+      <section
+        aria-labelledby="empty-project-heading"
+        className="flex min-h-0 flex-1 items-center justify-center overflow-y-auto px-4 py-10 sm:px-6"
+      >
+        <div className="w-full max-w-[560px] rounded-card border border-line bg-surface p-5 text-center shadow-card sm:p-7">
+          <span
+            className="mx-auto flex size-10 items-center justify-center rounded-button bg-blue-soft text-blue"
+            aria-hidden="true"
+          >
+            <FolderPlus size={18} />
+          </span>
+          <h1
+            id="empty-project-heading"
+            className="mt-3 text-[19px] font-bold leading-[1.4] text-ink"
+          >
+            プロジェクトがありません
+          </h1>
+          <p className="mt-2 text-[12.5px] leading-[1.9] text-muted">
+            研究用のプロジェクトを作成するには、ターミナルで次のコマンドを実行してください。
+          </p>
+          <code className="mt-3 inline-block max-w-full rounded-chip border border-line bg-surface-2 px-3 py-1.5 font-mono text-[11px] text-ink-2">
+            npm run db:seed:workspace
+          </code>
+          <p className="mt-2 text-[10px] text-muted">
+            実行後にページを再読み込みしてください。
+          </p>
+        </div>
+      </section>
+    );
+  }
+
   const integrator = getWorkspaceAgent("integrator");
   const selectedAgent = getWorkspaceAgent(mockSelectedAgentId);
-  const activeStep = mockSteps.find((step) => step.status === "active");
+  const activeStep = context.steps.find((step) => step.status === "active");
 
   return (
     <section

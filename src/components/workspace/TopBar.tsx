@@ -1,12 +1,16 @@
 import { Cpu, Sparkles } from "lucide-react";
+import type { WorkspaceContext } from "@/lib/workspace/repository";
 import { mockConversation, mockModel } from "@/lib/workspace/mock";
 import { cn } from "@/lib/utils/cn";
+import { DrawerToggles } from "./DrawerToggles";
 
 const VIEWS = ["対話", "議論", "成果物", "根拠"] as const;
 
-export function TopBar() {
+export function TopBar({ context }: { context: WorkspaceContext | null }) {
+  const projectName = context?.project.name ?? "プロジェクトなし";
+
   return (
-    <header className="flex h-16 shrink-0 items-center gap-5 border-b border-line bg-surface px-5">
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 sm:gap-4 sm:px-5">
       <div className="flex shrink-0 items-center gap-2.5">
         <span
           className="flex size-8 items-center justify-center rounded-button bg-blue text-surface"
@@ -19,58 +23,77 @@ export function TopBar() {
         </span>
       </div>
 
-      <nav aria-label="パンくず" className="min-w-0">
+      <nav
+        aria-label="パンくず"
+        className="hidden min-w-0 overflow-hidden md:block"
+      >
         <ol className="flex items-center gap-1.5 whitespace-nowrap text-[11px] text-muted">
           <li>卒業研究</li>
           <li aria-hidden="true" className="text-faint">
             /
           </li>
-          <li>AIvengers</li>
+          <li className="min-w-0 truncate font-medium text-ink-2">
+            {projectName}
+          </li>
           <li aria-hidden="true" className="text-faint">
             /
           </li>
-          <li className="truncate font-medium text-ink-2">
+          <li className="min-w-0 truncate font-medium text-ink-2">
             {mockConversation.title}
           </li>
         </ol>
       </nav>
 
-      <div
-        role="group"
-        aria-label="ビュー切替"
-        className="ml-auto hidden shrink-0 items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5 lg:flex"
-      >
-        {VIEWS.map((view) => (
-          <span
-            key={view}
-            aria-current={view === "対話" ? "page" : undefined}
-            className={cn(
-              "rounded-button px-2.5 py-1 text-[10px] font-medium",
-              view === "対話"
-                ? "bg-surface text-blue-ink shadow-card"
-                : "text-muted",
-            )}
-          >
-            {view}
-          </span>
-        ))}
+      <div className="ml-auto flex min-w-0 shrink-0 items-center gap-2">
+        <div
+          role="group"
+          aria-label="ビュー切替"
+          className="hidden shrink-0 items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5 lg:flex"
+        >
+          {VIEWS.map((view) => {
+            const isCurrent = view === "対話";
+            return (
+              <button
+                key={view}
+                type="button"
+                aria-current={isCurrent ? "page" : undefined}
+                aria-disabled={isCurrent ? undefined : true}
+                title={
+                  isCurrent
+                    ? "現在のビュー"
+                    : "P6' で実装予定です（画面遷移は未実装）"
+                }
+                className={cn(
+                  "rounded-button px-2.5 py-1 text-[10px] font-medium",
+                  isCurrent
+                    ? "bg-surface text-blue-ink shadow-card"
+                    : "cursor-not-allowed text-muted",
+                )}
+              >
+                {view}
+              </button>
+            );
+          })}
+        </div>
+
+        <DrawerToggles />
+
+        <span
+          className="hidden shrink-0 items-center gap-1.5 rounded-chip border border-line bg-surface px-2 py-1 font-mono text-[9px] text-ink-2 sm:inline-flex"
+          lang="en"
+        >
+          <Cpu size={11} aria-hidden="true" />
+          {mockModel}
+        </span>
+
+        <span
+          role="img"
+          aria-label="研究アカウント"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line bg-violet-soft text-[11px] font-bold text-violet"
+        >
+          研
+        </span>
       </div>
-
-      <span
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-chip border border-line bg-surface px-2 py-1 font-mono text-[9px] text-ink-2"
-        lang="en"
-      >
-        <Cpu size={11} aria-hidden="true" />
-        {mockModel}
-      </span>
-
-      <span
-        role="img"
-        aria-label="研究アカウント"
-        className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line bg-violet-soft text-[11px] font-bold text-violet"
-      >
-        研
-      </span>
     </header>
   );
 }
