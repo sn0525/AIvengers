@@ -11,7 +11,8 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "test": "vitest run",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
-    "db:check": "node --env-file=.env scripts/check-db.mjs"
+    "db:check": "node --env-file=.env scripts/check-db.mjs",
+    "db:seed:workspace": "node --env-file=.env scripts/seed-workspace.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

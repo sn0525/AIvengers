@@ -272,6 +272,69 @@
 実行したコマンドと build の結果を 10 行以内で報告してください。
 ```
 
+## 6.6 P2' のプロンプト（P1' 完了後）
+
+```text
+あなたは AIvengers の実装者です。P2' として、P1' で作った context API を UI に接続し、
+読み込み中・空・エラーの状態と、1024px までのレスポンシブを実装してください。
+
+# 最初に読む
+- docs/AIvengers_新設計_移行計画.md の §2（共存ルール）と §5（P2'）
+- docs/Aivengers_卒業研究設計書.md の §4.3（レイアウト）、§4.7（状態）、§4.9（レスポンシブ）、§4.10（a11y）
+- 既存の src/app/page.tsx、src/components/workspace/*、src/lib/workspace/repository.ts
+
+# 前提
+- ブランチ: feat/workspace-v2
+- context API は GET /api/workspace/context で動作済み。DB は ws_ にシード済み。
+- チャット API・SSE・DB 書き込みはまだ実装しない。回答カードは P0' のモックのまま。
+- 既存の /api/v1、migrations、既存テスト、/experiment は変更しない。
+- 色・トークン・3 ペインの構造は維持する。
+
+# 今回の範囲（P2' のみ）
+1. src/app/page.tsx を async Server Component にし、connection() と getWorkspaceContext() で
+   初期データを取得して WorkspaceShell に渡す。context が null なら空状態を表示する。
+2. src/app/loading.tsx と src/app/error.tsx を追加する。
+   - loading: 3 ペインのスケルトン（左 272 / 中央 / 右 356）。
+   - error: 「読み込みに失敗しました」＋再試行（reset）。
+3. WorkspaceShell / TopBar / LeftRail / ChatPanel / ContextPanel を props で context を受け取る形にする。
+   - プロジェクト名・工程・資料・決定事項は実データ。
+   - 回答・引用・実行帯は mockAnswer のまま（P3' で差し替える）。
+   - context が null のときは、中央に「プロジェクトがありません」と
+     `npm run db:seed:workspace` の案内を出す。
+4. レスポンシブ:
+   - 1280px 以上: 左 272 / 中央 / 右 356 の 3 ペイン。
+   - 1024〜1279px: 右パネルをドロワー化（TopBar のボタンで開閉）。
+   - 1024px 未満: 左パネルもドロワー化。中央は 1 カラム。
+   - どの幅でも横スクロールを出さない（main の min-w-[600px] を見直す）。
+   - ドロワーは背景クリックと Esc で閉じる。
+5. TopBar のビュー切替と ContextPanel のタブを、span から button に変更する。
+   - 選択状態は aria-current / aria-selected で示す。
+   - 未実装のビューは押しても何も起きない旨を title で示す（画面遷移は P6'）。
+6. a11y:
+   - ドロワーに aria-label、背景に閉じるボタン。
+   - loading は aria-busy、error は role="alert"。
+   - 既存の skip link / focus ring / reduced motion を維持する。
+7. npm run check / npm run build を実行する。
+
+# 制約
+- context API のレスポンス形を変えない。
+- DB スキーマ・migrations を変更しない。
+- 新しい外部ライブラリを追加しない。
+- 回答カードの中身（文案・引用）を変えない。
+- 既存の /experiment と /api/v1 を触らない。
+
+# 完了条件
+- 1600 / 1280 / 1024 / 768px で横スクロールが出ない。
+- 1280px 未満で右パネルがドロワーになり、Esc と背景クリックで閉じる。
+- 1024px 未満で左パネルもドロワーになる。
+- context が null のとき空状態、DB エラー時に error.tsx が出る。
+- キーボードでドロワーの開閉ができる。
+- npm run check / npm run build が成功する。
+
+# 報告
+変更ファイル、確認した画面幅、ドロワーの開閉、空/エラー状態の確認方法、残課題を 10 行以内で報告してください。
+```
+
 ## 7. リスクと戻し方
 
 | リスク | 対策 |

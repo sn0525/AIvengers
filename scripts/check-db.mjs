@@ -37,6 +37,22 @@ try {
     "artifacts",
     "shared_context",
     "event_logs",
+    "ws_projects",
+    "ws_steps",
+    "ws_documents",
+    "ws_chunks",
+    "ws_conversations",
+    "ws_messages",
+    "ws_runs",
+    "ws_run_steps",
+    "ws_citations",
+    "ws_artifacts",
+    "ws_decisions",
+    "ws_participants",
+    "ws_experiment_sessions",
+    "ws_experiment_events",
+    "ws_sus_responses",
+    "ws_evaluations",
     "schema_migrations",
   ]) {
     const row = await one("SELECT to_regclass($1) AS name", [`public.${table}`]);
@@ -44,9 +60,18 @@ try {
     console.log(`OK table: ${table}`);
   }
 
-  // マイグレーション（0001〜0011）
+  // マイグレーション（0012 以降）。将来の追加で壊れないよう下限で確認する。
   const migrations = await one("SELECT count(*)::int AS n FROM schema_migrations");
-  expect("migrations", migrations.n, 11);
+  if (migrations.n < 12) {
+    throw new Error(`migrations: expected >= 12, got ${migrations.n}`);
+  }
+  console.log(`OK migrations: ${migrations.n} (>= 12)`);
+
+  const migration12 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0012_workspace_core.sql"],
+  );
+  expect("0012 workspace core", migration12.n, 1);
 
   // seed の主要データ
   const user = await one(
