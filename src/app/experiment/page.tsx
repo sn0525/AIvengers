@@ -1,17 +1,55 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from 'react';
 import {
   clearLogs,
   downloadCsv,
   downloadDurationsCsv,
   endSession,
-  getLogs,
   logQuestion,
   startSession,
   type LogRow,
 } from '@/lib/logger';
 import { useStepLog } from '@/lib/useStepLog';
+
+// ログは localStorage にある(React の外にある値)ので、useSyncExternalStore で読む。
+// LOGS_KEY は logger.ts の LOGS_KEY と同じ値にすること。
+const LOGS_KEY = 'experiment_logs_v1';
+const LOGS_CHANGED = 'experiment-logs-changed';
+
+function subscribeLogs(callback: () => void) {
+  window.addEventListener('storage', callback);
+  window.addEventListener(LOGS_CHANGED, callback);
+  return () => {
+    window.removeEventListener('storage', callback);
+    window.removeEventListener(LOGS_CHANGED, callback);
+  };
+}
+
+function getLogsSnapshot(): string {
+  try {
+    return localStorage.getItem(LOGS_KEY) ?? '[]';
+  } catch {
+    return '[]';
+  }
+}
+
+// サーバー側(事前生成)では、ログは空として扱う。
+function getLogsServerSnapshot(): string {
+  return '[]';
+}
+
+// ログを書き換えたあとに呼ぶと、画面の表が更新される。
+function refresh() {
+  window.dispatchEvent(new Event(LOGS_CHANGED));
+}
 
 function StepPanel({ step }: { step: string }) {
   useStepLog(step);
@@ -19,25 +57,30 @@ function StepPanel({ step }: { step: string }) {
 }
 
 export default function ExperimentPage() {
-  const [logs, setLogs] = useState<LogRow[]>([]);
+  const logsJson = useSyncExternalStore(subscribeLogs, getLogsSnapshot, getLogsServerSnapshot);
+  const logs = useMemo<LogRow[]>(() => {
+    try {
+      return JSON.parse(logsJson) as LogRow[];
+    } catch {
+      return [];
+    }
+  }, [logsJson]);
+
   const [step, setStep] = useState('step1');
   const [showStep, setShowStep] = useState(false);
   const [maxSeconds, setMaxSeconds] = useState(600);
-  const [pendingEnd, setPendingEnd] = useState(false);
+  // 「工程画面を開いたまま終了」を受け付けたことの印(再描画は不要なので ref にする)
+  const endRequested = useRef(false);
 
-  const refresh = () => setLogs(getLogs());
-
+  // 工程画面を開いたまま終了した場合は、先に step_exit を記録してから session_end にする。
+  // 工程画面が閉じる(StepPanel が外れる)と、useStepLog が step_exit を記録する。
+  // そのあとにこの処理が走るので、step_exit → session_end の順になる。
   useEffect(() => {
-    setLogs(getLogs());
-  }, []);
-
-  // 工程画面を開いたまま終了した場合は、先に step_exit を記録してから session_end にする
-  useEffect(() => {
-    if (!pendingEnd || showStep) return;
+    if (!endRequested.current || showStep) return;
+    endRequested.current = false;
     endSession();
-    setLogs(getLogs());
-    setPendingEnd(false);
-  }, [pendingEnd, showStep]);
+    refresh();
+  }, [showStep]);
 
   const run = (fn: () => void) => {
     fn();
@@ -45,14 +88,14 @@ export default function ExperimentPage() {
   };
 
   const handleStartSession = () => {
-    setPendingEnd(false);
+    endRequested.current = false;
     run(startSession);
   };
 
   const handleEndSession = () => {
-    if (pendingEnd) return;
+    if (endRequested.current) return;
     if (showStep) {
-      setPendingEnd(true);
+      endRequested.current = true;
       setShowStep(false);
       return;
     }
@@ -69,10 +112,10 @@ export default function ExperimentPage() {
 
       <section style={{ border: '1px solid #ddd', padding: 16, marginBottom: 16 }}>
         <h2>1. セッション</h2>
-        <button onClick={handleStartSession} disabled={showStep || pendingEnd}>
+        <button onClick={handleStartSession} disabled={showStep}>
           セッション開始
         </button>{' '}
-        <button onClick={handleEndSession} disabled={pendingEnd}>セッション終了</button>{' '}
+        <button onClick={handleEndSession}>セッション終了</button>{' '}
         <button onClick={() => run(clearLogs)}>ログをクリア</button>{' '}
         <button onClick={refresh}>ログを更新</button>
       </section>
