@@ -135,7 +135,7 @@ docker compose exec db psql -U aivengers -d aivengers -tAc \
 | 名前 | OS | Docker | Node.js | エディタ | Git経験 |
 |---|---|---|---|---|---|
 | 永田 | macOS 26.5.1 (arm64) | 29.4.0 | v24.22.1 | VS Code 1.138.0 | あり（2.50.1） |
-| 山口 |  |  |  |  |  |
+| 山口 | Windows 11 (x64) | 29.9.2 | v24.18.0 | VS Code 1.142.0 | あり（GitHub Desktop 3.6.10） |
 | 大久保 | Windows 11 (x64) | 29.9.2 | v24.22.2 | VS Code 1.141.0 | あり（2.56.0） |
 | 河野 | Windows11 (x64)  | 29.9.2 | v24.22.2 | VS Code 1.130.0 | あり (2.56.0)  |
 
