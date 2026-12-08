@@ -1,0 +1,452 @@
+import 'server-only';
+import type { QueryResultRow } from 'pg';
+import { query, withTransaction } from '@/lib/db';
+import type {
+  WorkspaceChatMessage,
+  WorkspaceConversation,
+  WorkspaceMessage,
+  WorkspaceMessageRole,
+} from './chat-types';
+
+export type {
+  ChatUsage,
+  WorkspaceChatMessage,
+  WorkspaceConversation,
+  WorkspaceMessage,
+} from './chat-types';
+
+export type WorkspaceRunMode = 'single' | 'expert' | 'rag' | 'multi';
+export type WorkspaceRunStatus = 'running' | 'done' | 'aborted' | 'error';
+export type WorkspaceRunStepStatus =
+  | 'pending'
+  | 'running'
+  | 'done'
+  | 'failed'
+  | 'skipped';
+
+export type WorkspaceRun = {
+  id: string;
+  conversationId: string;
+  messageId: string | null;
+  mode: WorkspaceRunMode;
+  condition: string | null;
+  model: string;
+  status: WorkspaceRunStatus;
+  agentCount: number;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  costUsd: number | null;
+  latencyMs: number | null;
+  error: string | null;
+  createdAt: string;
+  completedAt: string | null;
+};
+
+export type WorkspaceRunStep = {
+  id: string;
+  runId: string;
+  expertId: string;
+  ordinal: number;
+  status: WorkspaceRunStepStatus;
+  content: string;
+  tokensIn: number | null;
+  tokensOut: number | null;
+  latencyMs: number | null;
+  error: string | null;
+};
+
+type ConversationRow = QueryResultRow & {
+  id: string;
+  project_id: string;
+  title: string;
+  condition: string | null;
+  created_at: Date | string;
+  updated_at: Date | string;
+};
+
+type MessageRow = QueryResultRow & {
+  id: string;
+  conversation_id: string;
+  role: WorkspaceMessageRole;
+  expert_id: string | null;
+  content: string;
+  reasoning: string | null;
+  tokens_in: number;
+  tokens_out: number;
+  latency_ms: number | null;
+  created_at: Date | string;
+};
+
+type RunRow = QueryResultRow & {
+  id: string;
+  conversation_id: string;
+  message_id: string | null;
+  mode: WorkspaceRunMode;
+  condition: string | null;
+  model: string;
+  status: WorkspaceRunStatus;
+  agent_count: number;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  cost_usd: string | number | null;
+  latency_ms: number | null;
+  error: string | null;
+  created_at: Date | string;
+  completed_at: Date | string | null;
+};
+
+type RunStepRow = QueryResultRow & {
+  id: string;
+  run_id: string;
+  expert_id: string;
+  ordinal: number;
+  status: WorkspaceRunStepStatus;
+  content: string;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  latency_ms: number | null;
+  error: string | null;
+};
+
+const DEFAULT_CONVERSATION_TITLE = '新しい会話';
+
+function toIso(value: Date | string): string {
+  return value instanceof Date
+    ? value.toISOString()
+    : new Date(value).toISOString();
+}
+
+function toIsoOrNull(value: Date | string | null): string | null {
+  return value === null ? null : toIso(value);
+}
+
+function toNumberOrNull(value: string | number | null): number | null {
+  if (value === null) return null;
+  return typeof value === 'number' ? value : Number(value);
+}
+
+function toConversation(row: ConversationRow): WorkspaceConversation {
+  return {
+    id: row.id,
+    projectId: row.project_id,
+    title: row.title,
+    condition: row.condition,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+function toMessage(row: MessageRow): WorkspaceMessage {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    role: row.role,
+    expertId: row.expert_id,
+    content: row.content,
+    reasoning: row.reasoning,
+    tokensIn: row.tokens_in,
+    tokensOut: row.tokens_out,
+    latencyMs: row.latency_ms,
+    createdAt: toIso(row.created_at),
+  };
+}
+
+function toRun(row: RunRow): WorkspaceRun {
+  return {
+    id: row.id,
+    conversationId: row.conversation_id,
+    messageId: row.message_id,
+    mode: row.mode,
+    condition: row.condition,
+    model: row.model,
+    status: row.status,
+    agentCount: row.agent_count,
+    tokensIn: row.tokens_in,
+    tokensOut: row.tokens_out,
+    costUsd: toNumberOrNull(row.cost_usd),
+    latencyMs: row.latency_ms,
+    error: row.error,
+    createdAt: toIso(row.created_at),
+    completedAt: toIsoOrNull(row.completed_at),
+  };
+}
+
+function toRunStep(row: RunStepRow): WorkspaceRunStep {
+  return {
+    id: row.id,
+    runId: row.run_id,
+    expertId: row.expert_id,
+    ordinal: row.ordinal,
+    status: row.status,
+    content: row.content,
+    tokensIn: row.tokens_in,
+    tokensOut: row.tokens_out,
+    latencyMs: row.latency_ms,
+    error: row.error,
+  };
+}
+
+/**
+ * 最新の会話を返す。無ければ新しい会話を作成する。
+ * 同一プロジェクトで同時に呼ばれても重複しないよう、プロジェクト行をロックする。
+ */
+export async function getOrCreateConversation(
+  projectId: string,
+): Promise<WorkspaceConversation> {
+  return withTransaction(async (client) => {
+    const project = await client.query<{ id: string }>(
+      `SELECT id FROM ws_projects WHERE id = $1 FOR UPDATE`,
+      [projectId],
+    );
+    if (!project.rows[0]) {
+      throw new Error('プロジェクトが見つかりません');
+    }
+
+    const existing = await client.query<ConversationRow>(
+      `SELECT id, project_id, title, condition, created_at, updated_at
+         FROM ws_conversations
+        WHERE project_id = $1
+        ORDER BY updated_at DESC, id DESC
+        LIMIT 1`,
+      [projectId],
+    );
+    const existingRow = existing.rows[0];
+    if (existingRow) {
+      return toConversation(existingRow);
+    }
+
+    const created = await client.query<ConversationRow>(
+      `INSERT INTO ws_conversations (project_id)
+       VALUES ($1)
+       RETURNING id, project_id, title, condition, created_at, updated_at`,
+      [projectId],
+    );
+    const createdRow = created.rows[0];
+    if (!createdRow) {
+      throw new Error('会話の作成に失敗しました');
+    }
+    return toConversation(createdRow);
+  });
+}
+
+export async function getConversation(
+  conversationId: string,
+  projectId: string,
+): Promise<WorkspaceConversation | null> {
+  const result = await query<ConversationRow>(
+    `SELECT id, project_id, title, condition, created_at, updated_at
+       FROM ws_conversations
+      WHERE id = $1 AND project_id = $2`,
+    [conversationId, projectId],
+  );
+  const row = result.rows[0];
+  return row ? toConversation(row) : null;
+}
+
+export async function listMessages(
+  conversationId: string,
+): Promise<WorkspaceChatMessage[]> {
+  const result = await query<MessageRow>(
+    `SELECT id, conversation_id, role, expert_id, content, reasoning,
+            tokens_in, tokens_out, latency_ms, created_at
+       FROM ws_messages
+      WHERE conversation_id = $1
+        AND role IN ('user', 'assistant')
+      ORDER BY created_at, id`,
+    [conversationId],
+  );
+
+  return result.rows.flatMap((row) => {
+    if (row.role !== 'user' && row.role !== 'assistant') {
+      return [];
+    }
+    return [{ ...toMessage(row), role: row.role }];
+  });
+}
+
+/**
+ * 直近のユーザーメッセージを返す。再試行時に、同じ質問を二重保存しないために使う。
+ */
+export async function getLastUserMessage(
+  conversationId: string,
+): Promise<WorkspaceChatMessage | null> {
+  const result = await query<MessageRow>(
+    `SELECT id, conversation_id, role, expert_id, content, reasoning,
+            tokens_in, tokens_out, latency_ms, created_at
+       FROM ws_messages
+      WHERE conversation_id = $1
+        AND role = 'user'
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1`,
+    [conversationId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return { ...toMessage(row), role: 'user' };
+}
+
+export type CreateMessageInput = {
+  conversationId: string;
+  role: WorkspaceMessageRole;
+  expertId?: string | null;
+  content: string;
+  reasoning?: string | null;
+  tokensIn?: number;
+  tokensOut?: number;
+  latencyMs?: number | null;
+};
+
+export async function createMessage(
+  input: CreateMessageInput,
+): Promise<WorkspaceMessage> {
+  const result = await query<MessageRow>(
+    `INSERT INTO ws_messages
+       (conversation_id, role, expert_id, content, reasoning,
+        tokens_in, tokens_out, latency_ms)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+     RETURNING id, conversation_id, role, expert_id, content, reasoning,
+               tokens_in, tokens_out, latency_ms, created_at`,
+    [
+      input.conversationId,
+      input.role,
+      input.expertId ?? null,
+      input.content,
+      input.reasoning ?? null,
+      input.tokensIn ?? 0,
+      input.tokensOut ?? 0,
+      input.latencyMs ?? null,
+    ],
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new Error('メッセージの保存に失敗しました');
+  }
+  return toMessage(row);
+}
+
+export async function updateConversationTitleIfDefault(
+  conversationId: string,
+  title: string,
+): Promise<void> {
+  await query(
+    `UPDATE ws_conversations
+        SET title = $1
+      WHERE id = $2 AND title = $3`,
+    [title, conversationId, DEFAULT_CONVERSATION_TITLE],
+  );
+}
+
+export type CreateRunInput = {
+  conversationId: string;
+  messageId?: string | null;
+  mode: WorkspaceRunMode;
+  condition?: string | null;
+  model: string;
+  agentCount?: number;
+};
+
+export async function createRun(input: CreateRunInput): Promise<WorkspaceRun> {
+  const result = await query<RunRow>(
+    `INSERT INTO ws_runs
+       (conversation_id, message_id, mode, condition, model, status, agent_count)
+     VALUES ($1, $2, $3, $4, $5, 'running', $6)
+     RETURNING id, conversation_id, message_id, mode, condition, model,
+               status, agent_count, tokens_in, tokens_out, cost_usd,
+               latency_ms, error, created_at, completed_at`,
+    [
+      input.conversationId,
+      input.messageId ?? null,
+      input.mode,
+      input.condition ?? null,
+      input.model,
+      input.agentCount ?? 1,
+    ],
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new Error('実行の作成に失敗しました');
+  }
+  return toRun(row);
+}
+
+export type FinishRunInput = {
+  status: Exclude<WorkspaceRunStatus, 'running'>;
+  messageId?: string | null;
+  tokensIn?: number | null;
+  tokensOut?: number | null;
+  costUsd?: number | null;
+  latencyMs?: number | null;
+  error?: string | null;
+};
+
+export async function finishRun(
+  runId: string,
+  input: FinishRunInput,
+): Promise<void> {
+  const result = await query(
+    `UPDATE ws_runs
+        SET status = $1,
+            message_id = $2,
+            tokens_in = $3,
+            tokens_out = $4,
+            cost_usd = $5,
+            latency_ms = $6,
+            error = $7,
+            completed_at = now()
+      WHERE id = $8`,
+    [
+      input.status,
+      input.messageId ?? null,
+      input.tokensIn ?? null,
+      input.tokensOut ?? null,
+      input.costUsd ?? null,
+      input.latencyMs ?? null,
+      input.error ?? null,
+      runId,
+    ],
+  );
+  if (result.rowCount === 0) {
+    throw new Error('実行が見つかりません');
+  }
+}
+
+export type CreateRunStepInput = {
+  runId: string;
+  expertId: string;
+  ordinal: number;
+  status: WorkspaceRunStepStatus;
+  content: string;
+  tokensIn?: number | null;
+  tokensOut?: number | null;
+  latencyMs?: number | null;
+  error?: string | null;
+};
+
+export async function createRunStep(
+  input: CreateRunStepInput,
+): Promise<WorkspaceRunStep> {
+  const result = await query<RunStepRow>(
+    `INSERT INTO ws_run_steps
+       (run_id, expert_id, ordinal, status, content,
+        tokens_in, tokens_out, latency_ms, error)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+     RETURNING id, run_id, expert_id, ordinal, status, content,
+               tokens_in, tokens_out, latency_ms, error`,
+    [
+      input.runId,
+      input.expertId,
+      input.ordinal,
+      input.status,
+      input.content,
+      input.tokensIn ?? null,
+      input.tokensOut ?? null,
+      input.latencyMs ?? null,
+      input.error ?? null,
+    ],
+  );
+  const row = result.rows[0];
+  if (!row) {
+    throw new Error('実行ステップの保存に失敗しました');
+  }
+  return toRunStep(row);
+}

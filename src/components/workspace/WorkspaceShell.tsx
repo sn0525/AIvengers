@@ -1,4 +1,8 @@
 import type { WorkspaceContext } from "@/lib/workspace/repository";
+import type {
+  WorkspaceChatMessage,
+  WorkspaceConversation,
+} from "@/lib/workspace/chat-types";
 import { ChatPanel } from "./ChatPanel";
 import { ContextPanel } from "./ContextPanel";
 import { DrawerPanel } from "./DrawerPanel";
@@ -9,8 +13,12 @@ import { WorkspaceDrawerProvider } from "./WorkspaceDrawerProvider";
 
 export function WorkspaceShell({
   context,
+  conversation,
+  initialMessages,
 }: {
   context: WorkspaceContext | null;
+  conversation: WorkspaceConversation | null;
+  initialMessages: WorkspaceChatMessage[];
 }) {
   return (
     <WorkspaceDrawerProvider>
@@ -21,7 +29,10 @@ export function WorkspaceShell({
         >
           本文へスキップ
         </a>
-        <TopBar context={context} />
+        <TopBar
+          context={context}
+          conversationTitle={conversation?.title ?? "ワークスペース"}
+        />
         <div className="flex min-h-0 flex-1">
           <DrawerPanel
             side="left"
@@ -34,7 +45,11 @@ export function WorkspaceShell({
             id="workspace-main"
             className="flex min-h-0 min-w-0 flex-1 flex-col bg-paper"
           >
-            <ChatPanel context={context} />
+            <ChatPanel
+              context={context}
+              conversation={conversation}
+              initialMessages={initialMessages}
+            />
           </main>
           <DrawerPanel
             side="right"
@@ -44,7 +59,7 @@ export function WorkspaceShell({
             <ContextPanel context={context} />
           </DrawerPanel>
         </div>
-        <StatusBar />
+        <StatusBar conversationId={conversation?.id ?? null} />
       </div>
     </WorkspaceDrawerProvider>
   );

@@ -1,13 +1,21 @@
 import { Cpu, Sparkles } from "lucide-react";
 import type { WorkspaceContext } from "@/lib/workspace/repository";
-import { mockConversation, mockModel } from "@/lib/workspace/mock";
+import { mockModel } from "@/lib/workspace/mock";
 import { cn } from "@/lib/utils/cn";
 import { DrawerToggles } from "./DrawerToggles";
 
 const VIEWS = ["対話", "議論", "成果物", "根拠"] as const;
 
-export function TopBar({ context }: { context: WorkspaceContext | null }) {
+export function TopBar({
+  context,
+  conversationTitle,
+}: {
+  context: WorkspaceContext | null;
+  conversationTitle: string;
+}) {
   const projectName = context?.project.name ?? "プロジェクトなし";
+  const crumbTitle =
+    conversationTitle === "新しい会話" ? "ワークスペース" : conversationTitle;
 
   return (
     <header className="flex h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 sm:gap-4 sm:px-5">
@@ -39,7 +47,7 @@ export function TopBar({ context }: { context: WorkspaceContext | null }) {
             /
           </li>
           <li className="min-w-0 truncate font-medium text-ink-2">
-            {mockConversation.title}
+            {crumbTitle}
           </li>
         </ol>
       </nav>

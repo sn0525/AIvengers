@@ -408,6 +408,78 @@ SSE のイベント順、保存された message / run の件数、停止時の�
 確認したエラー、残課題を 10 行以内で報告してください。
 ```
 
+## 6.8 P4' のプロンプト（P3' 完了後）
+
+```text
+あなたは AIvengers の実装者です。P4' として、5 体の専門 AI によるマルチエージェント実行を追加してください。
+RAG・実験モードはまだ入れません。
+
+# 最初に読む
+- docs/AIvengers_新設計_移行計画.md の §5（P4'）
+- docs/Aivengers_卒業研究設計書.md の §8.2（専門 AI）、§8.3（プロンプト）、§8.6（編成）
+- 既存の src/lib/workspace/agents.ts、prompts.ts、chat-repository.ts、
+  src/app/api/workspace/chat/route.ts、src/hooks/useChatStream.ts、ChatWorkspace.tsx
+
+# 前提
+- ブランチ: feat/workspace-v2。P3' の単一 AI チャット（SSE・保存・停止）は動作済み。
+- ws_runs / ws_run_steps は 0012 で作成済み。agent_count と mode を使う。
+- 既存の /api/v1、migrations、既存テスト、/experiment は変更しない。
+- 単一 AI モードを壊さない。mode='single' は今までどおり。
+- 回答は 5 体: planner → architect → engineer → critic → integrator。
+
+# 今回の範囲（P4' のみ）
+1. src/lib/workspace/orchestrator.ts:
+   - runWorkspaceAgents({ context, question, history, signal, onEvent }) を実装。
+   - 順序は planner → architect → engineer → critic → integrator（固定）。
+   - 各段に、プロジェクト情報・決定事項・質問・前段の出力（最大 1,200 字）を渡す。
+   - 検証 AI には企画・設計・実装の 3 出力を渡す。
+   - 統合 AI には 4 出力を渡し、結論→根拠→対立→次アクションでまとめさせる。
+   - 各段の出力・tokens・latency を返す。失敗した段は failed として続行し、
+     統合 AI に「その段は失敗した」と伝える。全段失敗時だけエラー。
+   - AbortSignal で中断できる。
+2. src/app/api/workspace/chat/route.ts:
+   - request に mode: 'single' | 'multi' を追加（既定 single）。
+   - multi のとき ws_runs を mode='multi', agent_count=5 で作成。
+   - SSE に agent イベント（{ expertId, ordinal, status: start|done|failed|skipped }）を追加。
+     delta / reasoning は expertId 付きで流す。
+   - 5 件の ws_run_steps を保存。assistant メッセージは統合 AI の最終回答。
+   - usage は 5 回分の合計。失敗時も部分結果を保存する。
+   - 単一モードの挙動・保存形式は変えない。
+3. src/lib/workspace/chat-sse.ts と useChatStream.ts:
+   - agent イベントをパースし、エージェントごとの状態を保持する。
+   - 既存の run / reasoning / delta / done / error は維持。
+4. ChatWorkspace.tsx:
+   - モード切替（単一 AI / マルチエージェント）を追加。既定はマルチ。
+   - 5 体の実行帯（待機 / 実行中 / 完了 / 失敗 / スキップ）と所要時間を表示。
+   - 途中の専門 AI の出力は折りたたみの「議論ログ」に表示し、
+     最終回答は統合 AI の回答カードに表示する。
+   - 実行中は送信不可、停止可。停止時は部分結果を保存。
+5. src/lib/workspace/orchestrator.test.ts:
+   - 順序、前段出力の切り詰め、1 体失敗時の継続、全滅時のエラーをテストする。
+6. ChatWorkspace の「マルチ ON/OFF」と左レールの表示を一致させる。
+   左レールのスイッチを操作可能にするか、表示だけ同期する（P4' ではどちらでもよい）。
+
+# 制約
+- RAG（ws_documents / ws_chunks）を使わない。
+- 実験条件（A〜D）はまだ入れない。condition は NULL のまま。
+- 既存の単一 AI モードを壊さない。
+- 既存の /api/v1・migrations・既存テスト・/experiment を変更しない。
+- any / @ts-ignore を使わない。
+- 5 体を並列実行しない（順次）。
+
+# 完了条件
+- マルチで 5 体が順に実行され、run_steps が 5 件保存される。
+- 1 体を強制失敗させても、統合 AI の回答が返る。
+- 停止で部分結果が保存され、status='aborted' になる。
+- 単一 AI モードが今までどおり動く。
+- npm run check / npm run build が成功する。
+- /api/v1/health が 200 のまま。
+
+# 報告
+5 体の所要時間、run_steps の件数、失敗時の挙動、単一モードの回帰、
+残課題を 10 行以内で報告してください。
+```
+
 ## 7. リスクと戻し方
 
 | リスク | 対策 |

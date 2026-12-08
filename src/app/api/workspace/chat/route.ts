@@ -1,0 +1,352 @@
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { AiError, streamChatCompletion } from '@/lib/ai/deepseek';
+import type { ChatMessage } from '@/lib/ai/types';
+import {
+  WORKSPACE_AGENT_IDS,
+  getWorkspaceAgent,
+} from '@/lib/workspace/agents';
+import { encodeSseEvent } from '@/lib/workspace/chat-sse';
+import {
+  createMessage,
+  createRun,
+  createRunStep,
+  finishRun,
+  getConversation,
+  getLastUserMessage,
+  getOrCreateConversation,
+  listMessages,
+  updateConversationTitleIfDefault,
+  type WorkspaceConversation,
+  type WorkspaceRun,
+} from '@/lib/workspace/chat-repository';
+import {
+  buildWorkspaceSystemPrompt,
+  toChatMessages,
+} from '@/lib/workspace/prompts';
+import { getWorkspaceContext } from '@/lib/workspace/repository';
+
+const requestSchema = z.object({
+  conversationId: z.string().uuid().nullable().optional(),
+  projectId: z.string().uuid(),
+  message: z.string().trim().min(1).max(4000),
+  expertId: z.enum(WORKSPACE_AGENT_IDS),
+  retry: z.boolean().optional(),
+});
+
+function jsonError(status: number, code: string, message: string) {
+  return NextResponse.json({ error: { code, message } }, { status });
+}
+
+function toChatError(error: unknown): { code: string; message: string } {
+  if (error instanceof AiError) {
+    return { code: error.code, message: error.message };
+  }
+  return {
+    code: 'INTERNAL_ERROR',
+    message: '回答の生成に失敗しました',
+  };
+}
+
+export async function POST(request: Request) {
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError(400, 'VALIDATION_ERROR', 'リクエストの形式が正しくありません');
+  }
+
+  const parsed = requestSchema.safeParse(body);
+  if (!parsed.success) {
+    return jsonError(400, 'VALIDATION_ERROR', '入力内容を確認してください');
+  }
+  const input = parsed.data;
+
+  let context;
+  try {
+    context = await getWorkspaceContext();
+  } catch (error) {
+    console.error('workspace chat: context failed', error);
+    return jsonError(500, 'INTERNAL_ERROR', 'プロジェクト情報を取得できませんでした');
+  }
+  if (!context || context.project.id !== input.projectId) {
+    return jsonError(404, 'NOT_FOUND', 'プロジェクトが見つかりません');
+  }
+
+  let conversation: WorkspaceConversation | null = null;
+  try {
+    conversation = input.conversationId
+      ? await getConversation(input.conversationId, input.projectId)
+      : await getOrCreateConversation(input.projectId);
+  } catch (error) {
+    console.error('workspace chat: conversation failed', error);
+    return jsonError(500, 'INTERNAL_ERROR', '会話を準備できませんでした');
+  }
+  if (!conversation) {
+    return jsonError(404, 'NOT_FOUND', '会話が見つかりません');
+  }
+
+  const agent = getWorkspaceAgent(input.expertId);
+  const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
+  const startedAt = Date.now();
+
+  // 再試行時、前回すでに保存済みのユーザーメッセージがあれば再利用する。
+  // これにより、通信エラー後の再試行で質問が二重保存されるのを防ぐ。
+  let reuseUserMessage = false;
+  if (input.retry) {
+    try {
+      const lastUserMessage = await getLastUserMessage(conversation.id);
+      reuseUserMessage = lastUserMessage?.content === input.message;
+    } catch (error) {
+      console.error('workspace chat: last user message failed', error);
+      return jsonError(500, 'INTERNAL_ERROR', '会話履歴を取得できませんでした');
+    }
+  }
+
+  if (!reuseUserMessage) {
+    try {
+      await createMessage({
+        conversationId: conversation.id,
+        role: 'user',
+        content: input.message,
+      });
+      await updateConversationTitleIfDefault(
+        conversation.id,
+        input.message.slice(0, 30),
+      );
+    } catch (error) {
+      console.error('workspace chat: user message failed', error);
+      return jsonError(500, 'INTERNAL_ERROR', 'メッセージを保存できませんでした');
+    }
+  }
+
+  let history;
+  try {
+    history = await listMessages(conversation.id);
+  } catch (error) {
+    console.error('workspace chat: history failed', error);
+    return jsonError(500, 'INTERNAL_ERROR', '会話履歴を取得できませんでした');
+  }
+
+  const systemPrompt = buildWorkspaceSystemPrompt(context, agent);
+  const chatMessages: ChatMessage[] = [
+    { role: 'system', content: systemPrompt },
+    ...toChatMessages(history),
+  ];
+
+  let run: WorkspaceRun | null = null;
+  try {
+    run = await createRun({
+      conversationId: conversation.id,
+      mode: 'expert',
+      model,
+      agentCount: 1,
+    });
+  } catch (error) {
+    console.error('workspace chat: run failed', error);
+    return jsonError(500, 'INTERNAL_ERROR', '実行を開始できませんでした');
+  }
+  if (!run) {
+    return jsonError(500, 'INTERNAL_ERROR', '実行を開始できませんでした');
+  }
+
+  const conversationId = conversation.id;
+  const runId = run.id;
+  const encoder = new TextEncoder();
+  let clientAborted = false;
+  let streamClosed = false;
+  const upstream = new AbortController();
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: string, data: unknown) => {
+        if (streamClosed || clientAborted) return;
+        try {
+          controller.enqueue(encoder.encode(encodeSseEvent(event, data)));
+        } catch {
+          streamClosed = true;
+        }
+      };
+
+      const onAbort = () => {
+        clientAborted = true;
+        streamClosed = true;
+        upstream.abort();
+      };
+      if (request.signal.aborted) {
+        onAbort();
+      } else {
+        request.signal.addEventListener('abort', onAbort, { once: true });
+      }
+
+      send('run', {
+        runId,
+        mode: 'expert',
+        agentCount: 1,
+        model,
+      });
+
+      let content = '';
+      let reasoning = '';
+      let usage = { promptTokens: 0, completionTokens: 0 };
+      let failure: { code: string; message: string } | null = null;
+
+      try {
+        for await (const chunk of streamChatCompletion(chatMessages, {
+          thinking: true,
+          reasoningEffort: 'high',
+          maxTokens: 4096,
+          signal: upstream.signal,
+        })) {
+          if (clientAborted) break;
+          if (chunk.reasoning) {
+            reasoning += chunk.reasoning;
+            send('reasoning', {
+              expertId: input.expertId,
+              text: chunk.reasoning,
+            });
+          }
+          if (chunk.delta) {
+            content += chunk.delta;
+            send('delta', {
+              expertId: input.expertId,
+              text: chunk.delta,
+            });
+          }
+          if (chunk.usage) {
+            usage = {
+              promptTokens: chunk.usage.promptTokens,
+              completionTokens: chunk.usage.completionTokens,
+            };
+          }
+        }
+      } catch (error) {
+        if (!clientAborted) {
+          failure = toChatError(error);
+          console.error('workspace chat: stream failed', error);
+        }
+      } finally {
+        request.signal.removeEventListener('abort', onAbort);
+      }
+
+      if (!clientAborted && !failure && content.trim().length === 0) {
+        failure = {
+          code: 'AI_BAD_RESPONSE',
+          message: '回答が空でした。再試行してください。',
+        };
+      }
+
+      const latencyMs = Date.now() - startedAt;
+      const status: 'done' | 'aborted' | 'error' = clientAborted
+        ? 'aborted'
+        : failure
+          ? 'error'
+          : 'done';
+      let messageId: string | null = null;
+
+      try {
+        if (content.length > 0 || reasoning.length > 0) {
+          const assistant = await createMessage({
+            conversationId,
+            role: 'assistant',
+            expertId: input.expertId,
+            content,
+            reasoning: reasoning || null,
+            tokensIn: usage.promptTokens,
+            tokensOut: usage.completionTokens,
+            latencyMs,
+          });
+          messageId = assistant.id;
+        }
+
+        await createRunStep({
+          runId,
+          expertId: input.expertId,
+          ordinal: 1,
+          status: status === 'done' ? 'done' : 'failed',
+          content,
+          tokensIn: usage.promptTokens,
+          tokensOut: usage.completionTokens,
+          latencyMs,
+          error:
+            status === 'aborted'
+              ? 'aborted'
+              : failure?.message ?? null,
+        });
+
+        await finishRun(runId, {
+          status,
+          messageId,
+          tokensIn: usage.promptTokens,
+          tokensOut: usage.completionTokens,
+          latencyMs,
+          costUsd: null,
+          error: failure?.message ?? null,
+        });
+      } catch (error) {
+        console.error('workspace chat: save failed', error);
+        if (!failure) {
+          failure = {
+            code: 'INTERNAL_ERROR',
+            message: '回答の保存に失敗しました',
+          };
+        }
+        await finishRun(runId, {
+          status: 'error',
+          messageId,
+          tokensIn: usage.promptTokens,
+          tokensOut: usage.completionTokens,
+          latencyMs,
+          error: failure.message,
+        }).catch(() => {});
+      }
+
+      if (clientAborted) {
+        try {
+          controller.close();
+        } catch {
+          // クライアント切断済み
+        }
+        return;
+      }
+
+      if (failure || !messageId) {
+        send(
+          'error',
+          failure ?? {
+            code: 'INTERNAL_ERROR',
+            message: '回答の保存に失敗しました',
+          },
+        );
+      } else {
+        send('done', {
+          runId,
+          messageId,
+          usage: { ...usage, latencyMs },
+          costUsd: null,
+          coverage: null,
+        });
+      }
+
+      try {
+        controller.close();
+      } catch {
+        // クライアント切断済み
+      }
+    },
+    cancel() {
+      clientAborted = true;
+      streamClosed = true;
+      upstream.abort();
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    },
+  });
+}

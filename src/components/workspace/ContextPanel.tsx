@@ -1,7 +1,4 @@
-import {
-  mockAnswer,
-  type WorkspaceCitation,
-} from "@/lib/workspace/mock";
+import type { WorkspaceCitation } from "@/lib/workspace/mock";
 import type {
   WorkspaceContext,
   WorkspaceContextDecision,
@@ -87,7 +84,13 @@ function SourceCard({ citation }: { citation: WorkspaceCitation }) {
   );
 }
 
-export function ContextPanel({ context }: { context: WorkspaceContext | null }) {
+export function ContextPanel({
+  context,
+  citations = [],
+}: {
+  context: WorkspaceContext | null;
+  citations?: readonly WorkspaceCitation[];
+}) {
   if (!context) {
     return (
       <aside
@@ -106,7 +109,6 @@ export function ContextPanel({ context }: { context: WorkspaceContext | null }) 
     );
   }
 
-  const { citations, coverage } = mockAnswer;
   const decisions = context.decisions;
 
   return (
@@ -166,54 +168,19 @@ export function ContextPanel({ context }: { context: WorkspaceContext | null }) 
           <h2 className="text-[11px] font-bold text-ink">引用</h2>
           <span className="text-[9px] text-muted">回答内の [n] に対応</span>
         </div>
-        <ul className="space-y-2">
-          {citations.map((citation) => (
-            <li key={citation.id}>
-              <SourceCard citation={citation} />
-            </li>
-          ))}
-        </ul>
-
-        <section
-          aria-labelledby="coverage-heading"
-          className="mt-4 rounded-panel border border-line bg-surface-2 p-3"
-        >
-          <div className="flex items-center justify-between">
-            <h2
-              id="coverage-heading"
-              className="text-[10px] font-bold text-ink"
-            >
-              引用カバレッジ
-            </h2>
-            <span className="text-[9px] text-muted">
-              引用 {coverage.citedClaims} · 未引用 {coverage.uncitedClaims}
-            </span>
-          </div>
-          <p className="mt-1 flex items-end gap-1">
-            <span
-              className={cn(
-                "font-mono text-[19px] font-bold leading-none",
-                coverage.ratio >= 60 ? "text-teal" : "text-amber",
-              )}
-            >
-              {coverage.ratio}%
-            </span>
-            <span className="text-[9px] text-muted">の主張に引用あり</span>
+        {citations.length > 0 ? (
+          <ul className="space-y-2">
+            {citations.map((citation) => (
+              <li key={citation.id}>
+                <SourceCard citation={citation} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="rounded-panel border border-dashed border-line-2 bg-surface-2 px-3 py-4 text-[10px] leading-[1.8] text-muted">
+            引用はまだありません。RAG（P5&apos;）を実装すると、回答の根拠がここに表示されます。
           </p>
-          <div
-            className="mt-2 h-1.5 overflow-hidden rounded-full bg-line"
-            role="progressbar"
-            aria-label="引用カバレッジ"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={coverage.ratio}
-          >
-            <div
-              className="h-full rounded-full bg-teal"
-              style={{ width: `${coverage.ratio}%` }}
-            />
-          </div>
-        </section>
+        )}
 
         <section aria-labelledby="decisions-heading" className="mt-5">
           <div className="flex items-center justify-between">
