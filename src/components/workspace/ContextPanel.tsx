@@ -1,9 +1,14 @@
-import type { WorkspaceCitation } from "@/lib/workspace/mock";
+'use client';
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import type { WorkspaceCitation } from "@/lib/workspace/rag-types";
 import type {
   WorkspaceContext,
   WorkspaceContextDecision,
 } from "@/lib/workspace/repository";
 import { cn } from "@/lib/utils/cn";
+import { useWorkspaceAnswer } from "./WorkspaceAnswerProvider";
 
 const DECISION_STATUS_CLASS: Record<
   WorkspaceContextDecision["status"],
@@ -33,31 +38,22 @@ function formatDate(value: string): string {
   return DATE_FORMATTER.format(new Date(value));
 }
 
-function HighlightedExcerpt({
-  text,
-  highlight,
+function SourceCard({
+  citation,
+  active,
 }: {
-  text: string;
-  highlight: string;
+  citation: WorkspaceCitation;
+  active: boolean;
 }) {
-  const index = text.indexOf(highlight);
-  if (index < 0) {
-    return <>{text}</>;
-  }
   return (
-    <>
-      {text.slice(0, index)}
-      <mark className="rounded-chip bg-amber-soft px-0.5 text-ink">
-        {highlight}
-      </mark>
-      {text.slice(index + highlight.length)}
-    </>
-  );
-}
-
-function SourceCard({ citation }: { citation: WorkspaceCitation }) {
-  return (
-    <article className="rounded-panel border border-line bg-surface-2 p-3">
+    <article
+      id={`citation-card-${citation.marker}`}
+      aria-current={active ? "true" : undefined}
+      className={cn(
+        "rounded-panel border bg-surface-2 p-3 transition-colors",
+        active ? "border-blue ring-2 ring-blue/20" : "border-line",
+      )}
+    >
       <div className="flex items-start gap-2">
         <span className="mt-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-chip bg-blue font-mono text-[9px] font-bold text-surface">
           {citation.marker}
@@ -67,18 +63,15 @@ function SourceCard({ citation }: { citation: WorkspaceCitation }) {
             {citation.documentTitle}
           </p>
           <p className="mt-0.5 text-[10px] text-muted">
-            {citation.heading}
+            {citation.heading || "本文"}
           </p>
         </div>
         <span className="shrink-0 font-mono text-[9px] text-teal">
-          {Math.round(citation.score * 100)}%
+          RRF {citation.score.toFixed(3)}
         </span>
       </div>
-      <p className="mt-2 border-l-2 border-line-2 pl-2 text-[11px] leading-[1.8] text-ink-2">
-        <HighlightedExcerpt
-          text={citation.excerpt}
-          highlight={citation.highlight}
-        />
+      <p className="mt-2 whitespace-pre-wrap border-l-2 border-line-2 pl-2 text-[11px] leading-[1.8] text-ink-2">
+        {citation.quote || "原文を表示できません"}
       </p>
     </article>
   );
@@ -86,11 +79,24 @@ function SourceCard({ citation }: { citation: WorkspaceCitation }) {
 
 export function ContextPanel({
   context,
-  citations = [],
 }: {
   context: WorkspaceContext | null;
-  citations?: readonly WorkspaceCitation[];
 }) {
+  const { answer, activeMarker } = useWorkspaceAnswer();
+  const citations = answer?.citations ?? [];
+  const coverage = answer?.coverage ?? null;
+  const [tab, setTab] = useState<'evidence' | 'artifacts' | 'decisions'>(
+    'evidence',
+  );
+
+  useEffect(() => {
+    if (activeMarker === null) return;
+    const element = document.getElementById(
+      `citation-card-${activeMarker}`,
+    );
+    element?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [activeMarker, answer]);
+
   if (!context) {
     return (
       <aside
@@ -125,9 +131,15 @@ export function ContextPanel({
           type="button"
           role="tab"
           id="context-tab-evidence"
-          aria-selected={true}
+          aria-selected={tab === "evidence"}
           aria-controls="context-evidence-panel"
-          className="inline-flex items-center gap-1 rounded-button bg-blue-soft px-2.5 py-1 text-[10px] font-medium text-blue-ink"
+          onClick={() => setTab("evidence")}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
+            tab === "evidence"
+              ? "bg-blue-soft text-blue-ink"
+              : "text-muted hover:bg-surface-2",
+          )}
         >
           根拠
           <span className="font-mono text-[9px]">{citations.length}</span>
@@ -135,20 +147,32 @@ export function ContextPanel({
         <button
           type="button"
           role="tab"
-          aria-selected={false}
-          aria-disabled="true"
-          title="成果物タブは P6' で実装予定です"
-          className="inline-flex cursor-not-allowed items-center gap-1 rounded-button px-2.5 py-1 text-[10px] text-muted"
+          id="context-tab-artifacts"
+          aria-selected={tab === "artifacts"}
+          aria-controls="context-artifacts-panel"
+          onClick={() => setTab("artifacts")}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
+            tab === "artifacts"
+              ? "bg-blue-soft text-blue-ink"
+              : "text-muted hover:bg-surface-2",
+          )}
         >
           成果物
         </button>
         <button
           type="button"
           role="tab"
-          aria-selected={false}
-          aria-disabled="true"
-          title="決定タブは P6' で実装予定です"
-          className="inline-flex cursor-not-allowed items-center gap-1 rounded-button px-2.5 py-1 text-[10px] text-muted"
+          id="context-tab-decisions"
+          aria-selected={tab === "decisions"}
+          aria-controls="context-decisions-panel"
+          onClick={() => setTab("decisions")}
+          className={cn(
+            "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
+            tab === "decisions"
+              ? "bg-blue-soft text-blue-ink"
+              : "text-muted hover:bg-surface-2",
+          )}
         >
           決定
           <span className="font-mono text-[9px] text-faint">
@@ -162,73 +186,152 @@ export function ContextPanel({
         id="context-evidence-panel"
         aria-labelledby="context-tab-evidence"
         tabIndex={0}
+        hidden={tab !== "evidence"}
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
       >
         <div className="mb-2 flex items-center justify-between">
           <h2 className="text-[11px] font-bold text-ink">引用</h2>
           <span className="text-[9px] text-muted">回答内の [n] に対応</span>
         </div>
+
+        <div className="mb-3 rounded-panel border border-line bg-surface-2 px-3 py-2">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-medium text-ink-2">
+              引用 {citations.length} 件
+            </p>
+            <span className="text-[9px] text-muted">
+              {answer?.searchMode === "hybrid"
+                ? "ハイブリッド検索"
+                : answer?.searchMode === "lexical"
+                  ? "語彙検索のみ"
+                  : "RAG なし"}
+            </span>
+          </div>
+          {citations.length > 0 ? (
+            <>
+              <p className="mt-1 text-[10px] text-muted">
+                カバレッジ{" "}
+                {Math.round((coverage?.ratio ?? 0) * 100)}%（
+                {coverage?.citedClaims ?? 0} /{" "}
+                {coverage?.sentenceCount ?? 0} 文）
+              </p>
+              {coverage && coverage.ratio < 0.5 ? (
+                <p className="mt-1 text-[10px] font-medium text-amber">
+                  根拠が不足しています
+                </p>
+              ) : null}
+            </>
+          ) : (
+            <p className="mt-1 text-[10px] text-muted">
+              {answer
+                ? "この回答には引用がありません（根拠なし）"
+                : "回答を送信すると、根拠がここに表示されます"}
+            </p>
+          )}
+        </div>
+
         {citations.length > 0 ? (
           <ul className="space-y-2">
             {citations.map((citation) => (
               <li key={citation.id}>
-                <SourceCard citation={citation} />
+                <SourceCard
+                  citation={citation}
+                  active={activeMarker === citation.marker}
+                />
               </li>
             ))}
           </ul>
         ) : (
           <p className="rounded-panel border border-dashed border-line-2 bg-surface-2 px-3 py-4 text-[10px] leading-[1.8] text-muted">
-            引用はまだありません。RAG（P5&apos;）を実装すると、回答の根拠がここに表示されます。
+            引用チップが付いた回答は、ここに原文を表示します。
           </p>
         )}
 
-        <section aria-labelledby="decisions-heading" className="mt-5">
-          <div className="flex items-center justify-between">
-            <h2
-              id="decisions-heading"
-              className="text-[11px] font-bold text-ink"
-            >
-              決定事項
-            </h2>
-            <span className="text-[9px] text-muted">
-              最新 {decisions.length} 件
-            </span>
-          </div>
-          {decisions.length > 0 ? (
-            <ul className="mt-2 space-y-1.5">
-              {decisions.map((decision) => (
-                <li
-                  key={decision.id}
-                  className="rounded-panel border border-line bg-surface px-2.5 py-2"
-                >
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-mono text-[9px] text-muted">
-                      {decision.code}
-                    </span>
-                    <span
-                      className={cn(
-                        "rounded-chip px-1.5 py-0.5 text-[9px] font-medium",
-                        DECISION_STATUS_CLASS[decision.status],
-                      )}
-                    >
-                      {DECISION_STATUS_LABEL[decision.status]}
-                    </span>
-                    <span className="ml-auto text-[9px] text-muted">
-                      {formatDate(decision.createdAt)}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[11px] leading-[1.7] text-ink-2">
-                    {decision.body}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 rounded-panel border border-line bg-surface-2 px-2.5 py-2 text-[10px] text-muted">
-              決定事項はまだありません
-            </p>
-          )}
-        </section>
+      </div>
+
+      <div
+        role="tabpanel"
+        id="context-artifacts-panel"
+        aria-labelledby="context-tab-artifacts"
+        tabIndex={0}
+        hidden={tab !== "artifacts"}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
+      >
+        <h2 className="text-[11px] font-bold text-ink">成果物</h2>
+        <p className="mt-2 text-[10px] leading-[1.8] text-muted">
+          回答カードの「成果物に保存」から作成した要件定義・設計メモ・議事録を、成果物画面で編集できます。
+        </p>
+        <Link
+          href="/artifacts"
+          className="mt-3 flex items-center justify-between rounded-button border border-line bg-surface px-3 py-2 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+        >
+          成果物・決定事項を開く
+          <span aria-hidden="true">→</span>
+        </Link>
+        <Link
+          href="/artifacts?tab=decisions"
+          className="mt-2 flex items-center justify-between rounded-button border border-line bg-surface px-3 py-2 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+        >
+          決定事項の一覧を開く
+          <span aria-hidden="true">→</span>
+        </Link>
+      </div>
+
+      <div
+        role="tabpanel"
+        id="context-decisions-panel"
+        aria-labelledby="context-tab-decisions"
+        tabIndex={0}
+        hidden={tab !== "decisions"}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-[11px] font-bold text-ink">決定事項</h2>
+          <span className="text-[9px] text-muted">
+            最新 {Math.min(decisions.length, 5)} 件
+          </span>
+        </div>
+        {decisions.length > 0 ? (
+          <ul className="mt-2 space-y-1.5">
+            {decisions.slice(0, 5).map((decision) => (
+              <li
+                key={decision.id}
+                className="rounded-panel border border-line bg-surface px-2.5 py-2"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-[9px] text-muted">
+                    {decision.code}
+                  </span>
+                  <span
+                    className={cn(
+                      "rounded-chip px-1.5 py-0.5 text-[9px] font-medium",
+                      DECISION_STATUS_CLASS[decision.status],
+                    )}
+                  >
+                    {DECISION_STATUS_LABEL[decision.status]}
+                  </span>
+                  <span className="ml-auto text-[9px] text-muted">
+                    {formatDate(decision.createdAt)}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] leading-[1.7] text-ink-2">
+                  {decision.body}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 rounded-panel border border-line bg-surface-2 px-2.5 py-2 text-[10px] text-muted">
+            決定事項はまだありません。回答カードの「決定にする」から追加できます。
+          </p>
+        )}
+        <Link
+          href="/artifacts?tab=decisions"
+          className="mt-3 flex items-center justify-between rounded-button border border-line bg-surface px-3 py-2 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+        >
+          すべての決定事項を開く
+          <span aria-hidden="true">→</span>
+        </Link>
       </div>
     </aside>
   );

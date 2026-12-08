@@ -1,0 +1,84 @@
+import { connection } from 'next/server';
+import { ArtifactsWorkspace } from '@/components/workspace/ArtifactsWorkspace';
+import { WorkspacePageHeader } from '@/components/workspace/WorkspacePageHeader';
+import type { TaskSource } from '@/components/workspace/TaskWorkspace';
+import { listArtifacts } from '@/lib/workspace/artifacts-repository';
+import type { WorkspaceArtifact } from '@/lib/workspace/artifacts-repository';
+import {
+  getNextDecisionCode,
+  listDecisions,
+} from '@/lib/workspace/decisions-repository';
+import type { WorkspaceDecisionRecord } from '@/lib/workspace/decisions-repository';
+import {
+  getOrCreateConversation,
+  listMessages,
+} from '@/lib/workspace/chat-repository';
+import { getWorkspaceContext } from '@/lib/workspace/repository';
+
+export const metadata = {
+  title: '成果物・決定事項 | AIvengers',
+};
+
+type ArtifactTab = 'artifacts' | 'decisions' | 'tasks';
+
+function parseTab(value: string | undefined): ArtifactTab {
+  return value === 'decisions' || value === 'tasks' ? value : 'artifacts';
+}
+
+export default async function ArtifactsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string; messageId?: string }>;
+}) {
+  await connection();
+  const params = await searchParams;
+  const context = await getWorkspaceContext();
+
+  let artifacts: WorkspaceArtifact[] = [];
+  let decisions: WorkspaceDecisionRecord[] = [];
+  let nextCode = 'D-01';
+  let taskSources: TaskSource[] = [];
+
+  if (context) {
+    const [artifactRows, decisionRows, code] = await Promise.all([
+      listArtifacts(context.project.id),
+      listDecisions(context.project.id),
+      getNextDecisionCode(context.project.id),
+    ]);
+    artifacts = artifactRows;
+    decisions = decisionRows;
+    nextCode = code;
+
+    const conversation = await getOrCreateConversation(context.project.id);
+    const messages = await listMessages(conversation.id);
+    taskSources = messages
+      .filter((message) => message.role === 'assistant')
+      .slice(-20)
+      .reverse()
+      .map((message) => ({
+        id: message.id,
+        expertId: message.expertId,
+        createdAt: message.createdAt,
+      }));
+  }
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-paper text-ink">
+      <WorkspacePageHeader
+        current="artifacts"
+        title="成果物・決定事項"
+        description="対話から生まれた資産を編集・再利用します"
+      />
+      <main className="min-h-0 flex-1 overflow-y-auto">
+        <ArtifactsWorkspace
+          initialArtifacts={artifacts}
+          initialDecisions={decisions}
+          initialNextCode={nextCode}
+          taskSources={taskSources}
+          initialTab={parseTab(params.tab)}
+          initialMessageId={params.messageId}
+        />
+      </main>
+    </div>
+  );
+}

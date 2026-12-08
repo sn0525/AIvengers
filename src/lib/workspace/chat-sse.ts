@@ -1,10 +1,18 @@
 import type { ChatUsage } from './chat-types';
+import type {
+  RagSearchMode,
+  WorkspaceCitation,
+  WorkspaceCoverage,
+} from './rag-types';
 
 export type ChatSseRunData = {
   runId: string;
   mode: string;
   agentCount: number;
   model: string;
+  useRag?: boolean;
+  searchMode?: RagSearchMode;
+  sourceCount?: number;
 };
 
 export type ChatSseTextData = {
@@ -17,7 +25,14 @@ export type ChatSseDoneData = {
   messageId: string;
   usage: ChatUsage;
   costUsd: number | null;
-  coverage: null;
+  coverage: WorkspaceCoverage | null;
+};
+
+export type ChatSseCitationsData = {
+  citations: WorkspaceCitation[];
+  coverage: WorkspaceCoverage;
+  searchMode: RagSearchMode;
+  sourceCount: number;
 };
 
 export type ChatSseErrorData = {
@@ -42,6 +57,7 @@ export type ChatSseEvent =
   | { event: 'run'; data: ChatSseRunData }
   | { event: 'agent'; data: ChatSseAgentData }
   | { event: 'agent_end'; data: ChatSseAgentEndData }
+  | { event: 'citations'; data: ChatSseCitationsData }
   | { event: 'reasoning' | 'delta'; data: ChatSseTextData }
   | { event: 'done'; data: ChatSseDoneData }
   | { event: 'error'; data: ChatSseErrorData };
@@ -99,6 +115,56 @@ function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+function isSearchMode(value: unknown): value is RagSearchMode {
+  return value === 'hybrid' || value === 'lexical' || value === 'none';
+}
+
+function readCoverage(value: unknown): WorkspaceCoverage | null {
+  if (!isRecord(value)) return null;
+  if (
+    !isNumber(value.ratio) ||
+    !isNumber(value.citedClaims) ||
+    !isNumber(value.uncitedClaims) ||
+    !isNumber(value.sentenceCount)
+  ) {
+    return null;
+  }
+  return {
+    ratio: value.ratio,
+    citedClaims: value.citedClaims,
+    uncitedClaims: value.uncitedClaims,
+    sentenceCount: value.sentenceCount,
+  };
+}
+
+function readCitation(value: unknown): WorkspaceCitation | null {
+  if (!isRecord(value)) return null;
+  if (
+    !isString(value.id) ||
+    !isNumber(value.marker) ||
+    !(value.chunkId === null || isString(value.chunkId)) ||
+    !(value.documentId === null || isString(value.documentId)) ||
+    !isString(value.documentTitle) ||
+    !isString(value.heading) ||
+    !isString(value.quote) ||
+    !isNumber(value.score) ||
+    !isNumber(value.rank)
+  ) {
+    return null;
+  }
+  return {
+    id: value.id,
+    marker: value.marker,
+    chunkId: value.chunkId,
+    documentId: value.documentId,
+    documentTitle: value.documentTitle,
+    heading: value.heading,
+    quote: value.quote,
+    score: value.score,
+    rank: value.rank,
+  };
+}
+
 function toChatSseEvent(
   event: string,
   payload: unknown,
@@ -115,15 +181,22 @@ function toChatSseEvent(
       ) {
         return null;
       }
-      return {
-        event: 'run',
-        data: {
-          runId: payload.runId,
-          mode: payload.mode,
-          agentCount: payload.agentCount,
-          model: payload.model,
-        },
+      const data: ChatSseRunData = {
+        runId: payload.runId,
+        mode: payload.mode,
+        agentCount: payload.agentCount,
+        model: payload.model,
       };
+      if (typeof payload.useRag === 'boolean') {
+        data.useRag = payload.useRag;
+      }
+      if (isSearchMode(payload.searchMode)) {
+        data.searchMode = payload.searchMode;
+      }
+      if (isNumber(payload.sourceCount)) {
+        data.sourceCount = payload.sourceCount;
+      }
+      return { event: 'run', data };
     }
     case 'agent': {
       if (
@@ -166,6 +239,30 @@ function toChatSseEvent(
         },
       };
     }
+    case 'citations': {
+      if (
+        !Array.isArray(payload.citations) ||
+        !isRecord(payload.coverage) ||
+        !isSearchMode(payload.searchMode) ||
+        !isNumber(payload.sourceCount)
+      ) {
+        return null;
+      }
+      const coverage = readCoverage(payload.coverage);
+      if (!coverage) return null;
+      const citations = payload.citations
+        .map((citation) => readCitation(citation))
+        .filter((citation): citation is WorkspaceCitation => citation !== null);
+      return {
+        event: 'citations',
+        data: {
+          citations,
+          coverage,
+          searchMode: payload.searchMode,
+          sourceCount: payload.sourceCount,
+        },
+      };
+    }
     case 'reasoning':
     case 'delta': {
       if (!isString(payload.expertId) || !isString(payload.text)) {
@@ -198,7 +295,7 @@ function toChatSseEvent(
             latencyMs: payload.usage.latencyMs,
           },
           costUsd: isNumber(payload.costUsd) ? payload.costUsd : null,
-          coverage: null,
+          coverage: readCoverage(payload.coverage),
         },
       };
     }

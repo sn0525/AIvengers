@@ -1,4 +1,5 @@
 export const WORKSPACE_AGENT_IDS = [
+  'general',
   'planner',
   'architect',
   'engineer',
@@ -9,6 +10,7 @@ export const WORKSPACE_AGENT_IDS = [
 export type WorkspaceAgentId = (typeof WORKSPACE_AGENT_IDS)[number];
 
 export type WorkspaceAgentColor =
+  | 'expert-general'
   | 'expert-planner'
   | 'expert-architect'
   | 'expert-engineer'
@@ -21,6 +23,15 @@ export type WorkspaceAgent = {
   short: string;
   color: WorkspaceAgentColor;
   systemPrompt: string;
+};
+
+export const GENERAL_AGENT: WorkspaceAgent = {
+  id: 'general',
+  name: '汎用',
+  short: '汎',
+  color: 'expert-general',
+  systemPrompt:
+    'あなたは特定のペルソナを持たない汎用 AI です。質問に対して、一般的な知識と与えられたプロジェクト情報だけを使って簡潔に回答してください。',
 };
 
 /**
@@ -72,6 +83,7 @@ export const WORKSPACE_AGENTS: readonly WorkspaceAgent[] = [
 
 /** Tailwind のクラスは静的に列挙し、動的な文字列連結を避ける。 */
 export const WORKSPACE_AGENT_COLOR_CLASS: Record<WorkspaceAgentId, string> = {
+  general: 'bg-ink-2',
   planner: 'bg-expert-planner',
   architect: 'bg-expert-architect',
   engineer: 'bg-expert-engineer',
@@ -80,6 +92,7 @@ export const WORKSPACE_AGENT_COLOR_CLASS: Record<WorkspaceAgentId, string> = {
 };
 
 export function getWorkspaceAgent(id: WorkspaceAgentId): WorkspaceAgent {
+  if (id === 'general') return GENERAL_AGENT;
   const agent = WORKSPACE_AGENTS.find((item) => item.id === id);
   if (!agent) {
     throw new Error(`未知の専門 AI です: ${id}`);

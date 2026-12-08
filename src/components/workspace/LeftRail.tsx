@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   Check,
   Circle,
@@ -223,26 +224,35 @@ export function LeftRail({ context }: { context: WorkspaceContext | null }) {
         </div>
         <ul aria-labelledby="documents-heading" className="mt-1.5 space-y-1">
           {documents.map((document) => (
-            <li
-              key={document.id}
-              className="flex items-start gap-2 rounded-button px-2 py-1.5"
-            >
-              <FileText
-                size={12}
-                className="mt-0.5 shrink-0 text-muted"
-                aria-hidden="true"
-              />
-              <span className="min-w-0">
-                <span className="block truncate text-[10px] font-medium text-ink-2">
-                  {document.title}
+            <li key={document.id}>
+              <Link
+                href={`/library#document-${document.id}`}
+                className="flex items-start gap-2 rounded-button px-2 py-1.5 hover:bg-surface-2"
+              >
+                <FileText
+                  size={12}
+                  className="mt-0.5 shrink-0 text-muted"
+                  aria-hidden="true"
+                />
+                <span className="min-w-0">
+                  <span className="block truncate text-[10px] font-medium text-ink-2">
+                    {document.title}
+                  </span>
+                  <span className="block text-[9px] text-muted">
+                    {document.kind} · {document.chunkCount} チャンク
+                  </span>
                 </span>
-                <span className="block text-[9px] text-muted">
-                  {document.kind} · {document.chunkCount} チャンク
-                </span>
-              </span>
+              </Link>
             </li>
           ))}
         </ul>
+        <Link
+          href="/library"
+          className="mt-2 flex items-center justify-between rounded-button border border-line bg-surface px-2.5 py-1.5 text-[9px] font-medium text-ink-2 hover:bg-surface-2"
+        >
+          資料ライブラリを開く
+          <span aria-hidden="true">→</span>
+        </Link>
       </section>
     </aside>
   );

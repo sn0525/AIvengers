@@ -5,9 +5,11 @@ import type { ChatMessage } from '@/lib/ai/types';
 import {
   WORKSPACE_AGENT_IDS,
   getWorkspaceAgent,
+  type WorkspaceAgentId,
 } from '@/lib/workspace/agents';
 import { encodeSseEvent } from '@/lib/workspace/chat-sse';
 import {
+  createCitations,
   createMessage,
   createRun,
   createRunStep,
@@ -15,11 +17,22 @@ import {
   getConversation,
   getLastUserMessage,
   getOrCreateConversation,
+  listCitationsForMessage,
   listMessages,
   updateConversationTitleIfDefault,
   type WorkspaceConversation,
   type WorkspaceRun,
+  type WorkspaceRunMode,
 } from '@/lib/workspace/chat-repository';
+import {
+  getExperimentSession,
+  getOrCreateExperimentConversation,
+  type ExperimentSession,
+} from '@/lib/workspace/experiment-repository';
+import {
+  forcedSettings,
+  type ExperimentCondition,
+} from '@/lib/workspace/experiment-conditions';
 import {
   buildWorkspaceSystemPrompt,
   toChatMessages,
@@ -30,6 +43,18 @@ import {
   runWorkspaceAgents,
   type WorkspaceAgentRunResult,
 } from '@/lib/workspace/orchestrator';
+import {
+  buildSources,
+  citationCoverage,
+  hybridSearch,
+  parseCitations,
+} from '@/lib/workspace/rag';
+import type {
+  RagSearchMode,
+  RagSource,
+  WorkspaceCitation,
+  WorkspaceCoverage,
+} from '@/lib/workspace/rag-types';
 
 const requestSchema = z.object({
   conversationId: z.string().uuid().nullable().optional(),
@@ -37,6 +62,8 @@ const requestSchema = z.object({
   message: z.string().trim().min(1).max(4000),
   expertId: z.enum(WORKSPACE_AGENT_IDS),
   mode: z.enum(['single', 'multi']).default('single'),
+  useRag: z.boolean().default(false),
+  experimentSessionId: z.string().uuid().nullable().optional(),
   retry: z.boolean().optional(),
 });
 
@@ -52,6 +79,50 @@ function toChatError(error: unknown): { code: string; message: string } {
     code: 'INTERNAL_ERROR',
     message: '回答の生成に失敗しました',
   };
+}
+
+type SavedCitations = {
+  citations: WorkspaceCitation[];
+  coverage: WorkspaceCoverage;
+};
+
+async function saveAnswerCitations(
+  messageId: string,
+  content: string,
+  sources: readonly RagSource[],
+): Promise<SavedCitations> {
+  const { markers, invalidCitationCount } = parseCitations(
+    content,
+    sources.length,
+  );
+  const coverage = citationCoverage(content, new Set(markers));
+  if (invalidCitationCount > 0) {
+    console.warn(
+      'workspace chat: invalid citation markers',
+      invalidCitationCount,
+    );
+  }
+
+  try {
+    await createCitations(
+      messageId,
+      markers.map((marker) => {
+        const source = sources[marker - 1];
+        return {
+          chunkId: source.chunkId,
+          marker,
+          rank: source.rank,
+          score: source.score,
+          quote: source.quote,
+        };
+      }),
+    );
+    const citations = await listCitationsForMessage(messageId);
+    return { citations, coverage };
+  } catch (error) {
+    console.error('workspace chat: citations failed', error);
+    return { citations: [], coverage };
+  }
 }
 
 export async function POST(request: Request) {
@@ -79,11 +150,35 @@ export async function POST(request: Request) {
     return jsonError(404, 'NOT_FOUND', 'プロジェクトが見つかりません');
   }
 
+  let experimentSession: ExperimentSession | null = null;
+  let experimentCondition: ExperimentCondition | null = null;
+  if (input.experimentSessionId) {
+    try {
+      experimentSession = await getExperimentSession(input.experimentSessionId);
+    } catch (error) {
+      console.error('workspace chat: experiment session failed', error);
+      return jsonError(500, 'INTERNAL_ERROR', '実験セッションを取得できませんでした');
+    }
+    if (!experimentSession) {
+      return jsonError(404, 'NOT_FOUND', '実験セッションが見つかりません');
+    }
+    if (experimentSession.status !== 'active') {
+      return jsonError(409, 'SESSION_NOT_ACTIVE', '実験セッションが進行中ではありません');
+    }
+    experimentCondition = experimentSession.condition;
+  }
+
   let conversation: WorkspaceConversation | null = null;
   try {
-    conversation = input.conversationId
-      ? await getConversation(input.conversationId, input.projectId)
-      : await getOrCreateConversation(input.projectId);
+    conversation = experimentSession && experimentCondition
+      ? await getOrCreateExperimentConversation(
+          input.projectId,
+          experimentSession.id,
+          experimentCondition,
+        )
+      : input.conversationId
+        ? await getConversation(input.conversationId, input.projectId)
+        : await getOrCreateConversation(input.projectId);
   } catch (error) {
     console.error('workspace chat: conversation failed', error);
     return jsonError(500, 'INTERNAL_ERROR', '会話を準備できませんでした');
@@ -92,9 +187,27 @@ export async function POST(request: Request) {
     return jsonError(404, 'NOT_FOUND', '会話が見つかりません');
   }
 
-  const agent = getWorkspaceAgent(input.expertId);
+  const requestedProfessional =
+    input.expertId === 'general' ? 'architect' : input.expertId;
+  let forcedExpertId: WorkspaceAgentId = input.expertId;
+  let isMulti = input.mode === 'multi';
+  let useRag = input.useRag;
+  let runModeDb: WorkspaceRunMode = isMulti ? 'multi' : 'expert';
+
+  if (experimentSession && experimentCondition) {
+    const forced = forcedSettings(
+      experimentCondition,
+      requestedProfessional,
+    );
+    isMulti = forced.useMulti;
+    useRag = forced.useRag;
+    runModeDb = forced.mode;
+    forcedExpertId =
+      forced.expertId === 'general' ? 'general' : requestedProfessional;
+  }
+
+  const agent = getWorkspaceAgent(forcedExpertId);
   const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
-  const isMulti = input.mode === 'multi';
   const startedAt = Date.now();
 
   // 再試行時、前回すでに保存済みのユーザーメッセージがあれば再利用する。
@@ -135,7 +248,20 @@ export async function POST(request: Request) {
     return jsonError(500, 'INTERNAL_ERROR', '会話履歴を取得できませんでした');
   }
 
-  const systemPrompt = buildWorkspaceSystemPrompt(context, agent);
+  let sources: RagSource[] = [];
+  let searchMode: RagSearchMode = 'none';
+  if (useRag) {
+    try {
+      const outcome = await hybridSearch(context.project.id, input.message);
+      sources = buildSources(outcome.results);
+      searchMode = outcome.mode;
+    } catch (error) {
+      // RAG の失敗でチャットは止めない。資料なしで続行する。
+      console.error('workspace chat: rag search failed', error);
+    }
+  }
+
+  const systemPrompt = buildWorkspaceSystemPrompt(context, agent, sources);
   const chatMessages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
     ...toChatMessages(history),
@@ -145,7 +271,8 @@ export async function POST(request: Request) {
   try {
     run = await createRun({
       conversationId: conversation.id,
-      mode: isMulti ? 'multi' : 'expert',
+      mode: runModeDb,
+      condition: experimentCondition,
       model,
       agentCount: isMulti ? 5 : 1,
     });
@@ -188,9 +315,12 @@ export async function POST(request: Request) {
 
       send('run', {
         runId,
-        mode: isMulti ? 'multi' : 'expert',
+        mode: runModeDb,
         agentCount: isMulti ? 5 : 1,
         model,
+        useRag,
+        searchMode,
+        sourceCount: sources.length,
       });
 
       if (isMulti) {
@@ -199,12 +329,14 @@ export async function POST(request: Request) {
         let finalResult: WorkspaceAgentRunResult | null = null;
         let multiFailure: { code: string; message: string } | null = null;
         let multiAborted = false;
+        let savedCitations: SavedCitations | null = null;
 
         try {
           const outcome = await runWorkspaceAgents({
             context,
             question: input.message,
             history,
+            sources,
             signal: upstream.signal,
             onEvent: (event) => {
               if (event.type === 'agent') {
@@ -299,6 +431,13 @@ export async function POST(request: Request) {
               latencyMs,
             });
             messageId = assistant.id;
+            if (useRag) {
+              savedCitations = await saveAnswerCitations(
+                assistant.id,
+                finalSource.content,
+                sources,
+              );
+            }
           }
 
           await finishRun(runId, {
@@ -348,12 +487,20 @@ export async function POST(request: Request) {
             },
           );
         } else {
+          if (savedCitations) {
+            send('citations', {
+              citations: savedCitations.citations,
+              coverage: savedCitations.coverage,
+              searchMode,
+              sourceCount: sources.length,
+            });
+          }
           send('done', {
             runId,
             messageId,
             usage: { ...usage, latencyMs },
             costUsd: null,
-            coverage: null,
+            coverage: savedCitations?.coverage ?? null,
           });
         }
 
@@ -381,14 +528,14 @@ export async function POST(request: Request) {
           if (chunk.reasoning) {
             reasoning += chunk.reasoning;
             send('reasoning', {
-              expertId: input.expertId,
+              expertId: forcedExpertId,
               text: chunk.reasoning,
             });
           }
           if (chunk.delta) {
             content += chunk.delta;
             send('delta', {
-              expertId: input.expertId,
+              expertId: forcedExpertId,
               text: chunk.delta,
             });
           }
@@ -422,13 +569,14 @@ export async function POST(request: Request) {
           ? 'error'
           : 'done';
       let messageId: string | null = null;
+      let savedCitations: SavedCitations | null = null;
 
       try {
         if (content.length > 0 || reasoning.length > 0) {
           const assistant = await createMessage({
             conversationId,
             role: 'assistant',
-            expertId: input.expertId,
+            expertId: forcedExpertId,
             content,
             reasoning: reasoning || null,
             tokensIn: usage.promptTokens,
@@ -436,11 +584,18 @@ export async function POST(request: Request) {
             latencyMs,
           });
           messageId = assistant.id;
+          if (useRag) {
+            savedCitations = await saveAnswerCitations(
+              assistant.id,
+              content,
+              sources,
+            );
+          }
         }
 
         await createRunStep({
           runId,
-          expertId: input.expertId,
+          expertId: forcedExpertId,
           ordinal: 1,
           status: status === 'done' ? 'done' : 'failed',
           content,
@@ -498,12 +653,20 @@ export async function POST(request: Request) {
           },
         );
       } else {
+        if (savedCitations) {
+          send('citations', {
+            citations: savedCitations.citations,
+            coverage: savedCitations.coverage,
+            searchMode,
+            sourceCount: sources.length,
+          });
+        }
         send('done', {
           runId,
           messageId,
           usage: { ...usage, latencyMs },
           costUsd: null,
-          coverage: null,
+          coverage: savedCitations?.coverage ?? null,
         });
       }
 

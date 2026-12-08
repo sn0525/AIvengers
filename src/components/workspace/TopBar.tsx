@@ -1,10 +1,16 @@
+import Link from "next/link";
 import { Cpu, Sparkles } from "lucide-react";
 import type { WorkspaceContext } from "@/lib/workspace/repository";
 import { mockModel } from "@/lib/workspace/mock";
 import { cn } from "@/lib/utils/cn";
 import { DrawerToggles } from "./DrawerToggles";
 
-const VIEWS = ["対話", "議論", "成果物", "根拠"] as const;
+const VIEWS = [
+  { id: "chat", label: "対話", href: "/" },
+  { id: "discussion", label: "議論", href: null },
+  { id: "artifacts", label: "成果物", href: "/artifacts" },
+  { id: "library", label: "資料", href: "/library" },
+] as const;
 
 export function TopBar({
   context,
@@ -59,26 +65,36 @@ export function TopBar({
           className="hidden shrink-0 items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5 lg:flex"
         >
           {VIEWS.map((view) => {
-            const isCurrent = view === "対話";
+            const isCurrent = view.id === "chat";
+            const className = cn(
+              "rounded-button px-2.5 py-1 text-[10px] font-medium",
+              isCurrent
+                ? "bg-surface text-blue-ink shadow-card"
+                : view.href
+                  ? "text-muted hover:bg-surface-2 hover:text-ink-2"
+                  : "cursor-not-allowed text-muted",
+            );
+            if (view.href) {
+              return (
+                <Link
+                  key={view.id}
+                  href={view.href}
+                  aria-current={isCurrent ? "page" : undefined}
+                  className={className}
+                >
+                  {view.label}
+                </Link>
+              );
+            }
             return (
               <button
-                key={view}
+                key={view.id}
                 type="button"
-                aria-current={isCurrent ? "page" : undefined}
-                aria-disabled={isCurrent ? undefined : true}
-                title={
-                  isCurrent
-                    ? "現在のビュー"
-                    : "P6' で実装予定です（画面遷移は未実装）"
-                }
-                className={cn(
-                  "rounded-button px-2.5 py-1 text-[10px] font-medium",
-                  isCurrent
-                    ? "bg-surface text-blue-ink shadow-card"
-                    : "cursor-not-allowed text-muted",
-                )}
+                aria-disabled="true"
+                title="議論ログは対話画面の回答カードで確認できます"
+                className={className}
               >
-                {view}
+                {view.label}
               </button>
             );
           })}

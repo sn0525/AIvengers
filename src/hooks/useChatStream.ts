@@ -7,6 +7,11 @@ import {
 } from '@/lib/workspace/chat-sse';
 import { WORKSPACE_AGENTS } from '@/lib/workspace/agents';
 import type { ChatUsage } from '@/lib/workspace/chat-types';
+import type {
+  RagSearchMode,
+  WorkspaceCitation,
+  WorkspaceCoverage,
+} from '@/lib/workspace/rag-types';
 
 export type ChatStreamStatus =
   | 'idle'
@@ -45,6 +50,10 @@ export type ChatFinishResult = {
   content: string;
   reasoning: string;
   usage: ChatUsage | null;
+  citations: WorkspaceCitation[];
+  coverage: WorkspaceCoverage | null;
+  searchMode: RagSearchMode;
+  sourceCount: number;
 };
 
 export type ChatStreamError = {
@@ -57,6 +66,8 @@ type UseChatStreamOptions = {
   projectId: string;
   expertId: string;
   mode: ChatRunMode;
+  useRag: boolean;
+  experimentSessionId?: string | null;
   onFinish?: (result: ChatFinishResult) => void;
 };
 
@@ -76,6 +87,8 @@ export function useChatStream({
   projectId,
   expertId,
   mode: requestedMode,
+  useRag: requestedUseRag,
+  experimentSessionId,
   onFinish,
 }: UseChatStreamOptions) {
   const [status, setStatus] = useState<ChatStreamStatus>('idle');
@@ -87,10 +100,16 @@ export function useChatStream({
   const [runId, setRunId] = useState<string | null>(null);
   const [mode, setMode] = useState<ChatRunMode>(requestedMode);
   const [agents, setAgents] = useState<ChatAgentProgress[]>([]);
+  const [citations, setCitations] = useState<WorkspaceCitation[]>([]);
+  const [coverage, setCoverage] = useState<WorkspaceCoverage | null>(null);
+  const [searchMode, setSearchMode] = useState<RagSearchMode>('none');
+  const [sourceCount, setSourceCount] = useState(0);
+  const [useRag, setUseRag] = useState(requestedUseRag);
 
   const abortRef = useRef<AbortController | null>(null);
   const lastMessageRef = useRef<string | null>(null);
   const lastModeRef = useRef<ChatRunMode>(requestedMode);
+  const lastUseRagRef = useRef(requestedUseRag);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
 
@@ -104,6 +123,7 @@ export function useChatStream({
     async (
       message: string,
       requestMode: ChatRunMode,
+      requestUseRag: boolean,
       options: { retry?: boolean } = {},
     ) => {
       if (abortRef.current) return;
@@ -120,6 +140,11 @@ export function useChatStream({
       setRunId(null);
       setMode(requestMode);
       setAgents([]);
+      setCitations([]);
+      setCoverage(null);
+      setSearchMode('none');
+      setSourceCount(0);
+      setUseRag(requestUseRag);
 
       let contentLocal = '';
       let reasoningLocal = '';
@@ -127,6 +152,11 @@ export function useChatStream({
       let messageIdLocal: string | null = null;
       let runIdLocal: string | null = null;
       let runModeLocal: ChatRunMode = requestMode;
+      let citationsLocal: WorkspaceCitation[] = [];
+      let coverageLocal: WorkspaceCoverage | null = null;
+      let searchModeLocal: RagSearchMode = 'none';
+      let sourceCountLocal = 0;
+      let useRagLocal = requestUseRag;
       let streamError: ChatStreamError | null = null;
       let doneEvent = false;
       let finalized = false;
@@ -240,6 +270,10 @@ export function useChatStream({
           content: contentLocal,
           reasoning: reasoningLocal,
           usage: usageLocal,
+          citations: citationsLocal,
+          coverage: coverageLocal,
+          searchMode: searchModeLocal,
+          sourceCount: sourceCountLocal,
         });
       };
 
@@ -251,6 +285,18 @@ export function useChatStream({
             runModeLocal =
               event.data.mode === 'multi' ? 'multi' : 'single';
             setMode(runModeLocal);
+            if (typeof event.data.useRag === 'boolean') {
+              useRagLocal = event.data.useRag;
+              setUseRag(useRagLocal);
+            }
+            if (event.data.searchMode) {
+              searchModeLocal = event.data.searchMode;
+              setSearchMode(searchModeLocal);
+            }
+            if (typeof event.data.sourceCount === 'number') {
+              sourceCountLocal = event.data.sourceCount;
+              setSourceCount(sourceCountLocal);
+            }
             if (runModeLocal === 'multi') {
               initializeMultiAgents();
             }
@@ -303,9 +349,23 @@ export function useChatStream({
               setContent(contentLocal);
             }
             break;
+          case 'citations':
+            citationsLocal = event.data.citations;
+            coverageLocal = event.data.coverage;
+            searchModeLocal = event.data.searchMode;
+            sourceCountLocal = event.data.sourceCount;
+            setCitations(citationsLocal);
+            setCoverage(coverageLocal);
+            setSearchMode(searchModeLocal);
+            setSourceCount(sourceCountLocal);
+            break;
           case 'done':
             usageLocal = event.data.usage;
             messageIdLocal = event.data.messageId;
+            if (event.data.coverage) {
+              coverageLocal = event.data.coverage;
+              setCoverage(coverageLocal);
+            }
             setUsage(usageLocal);
             setMessageId(messageIdLocal);
             doneEvent = true;
@@ -327,6 +387,8 @@ export function useChatStream({
             message,
             expertId,
             mode: requestMode,
+            useRag: requestUseRag,
+            experimentSessionId: experimentSessionId ?? null,
             retry: options.retry ?? false,
           }),
           signal: controller.signal,
@@ -405,22 +467,30 @@ export function useChatStream({
         }
       }
     },
-    [conversationId, expertId, projectId],
+    [conversationId, expertId, projectId, experimentSessionId],
   );
 
   const send = useCallback(
     async (message: string) => {
       lastMessageRef.current = message;
       lastModeRef.current = requestedMode;
-      await execute(message, requestedMode, { retry: false });
+      lastUseRagRef.current = requestedUseRag;
+      await execute(message, requestedMode, requestedUseRag, {
+        retry: false,
+      });
     },
-    [execute, requestedMode],
+    [execute, requestedMode, requestedUseRag],
   );
 
   const retry = useCallback(async () => {
     const message = lastMessageRef.current;
     if (!message) return;
-    await execute(message, lastModeRef.current, { retry: true });
+    await execute(
+      message,
+      lastModeRef.current,
+      lastUseRagRef.current,
+      { retry: true },
+    );
   }, [execute]);
 
   const stop = useCallback(() => {
@@ -440,6 +510,11 @@ export function useChatStream({
     runId,
     mode,
     agents,
+    citations,
+    coverage,
+    searchMode,
+    sourceCount,
+    useRag,
     isStreaming: status === 'streaming',
   };
 }

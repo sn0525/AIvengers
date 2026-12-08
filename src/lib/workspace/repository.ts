@@ -27,6 +27,7 @@ export type WorkspaceContextDocument = {
   kind: 'md' | 'txt' | 'paste';
   charCount: number;
   chunkCount: number;
+  hasEmbedding: boolean;
   status: 'processing' | 'ready' | 'failed';
   error: string | null;
   createdAt: string;
@@ -74,6 +75,7 @@ type DocumentRow = QueryResultRow & {
   kind: 'md' | 'txt' | 'paste';
   char_count: number;
   chunk_count: number;
+  has_embedding: boolean;
   status: 'processing' | 'ready' | 'failed';
   error: string | null;
   created_at: Date | string;
@@ -125,6 +127,11 @@ export async function getWorkspaceContext(): Promise<WorkspaceContext | null> {
       `SELECT d.id, d.project_id, d.title, d.kind, d.char_count,
               (SELECT count(*)::int FROM ws_chunks c
                 WHERE c.document_id = d.id) AS chunk_count,
+              EXISTS (
+                SELECT 1 FROM ws_chunks c
+                 WHERE c.document_id = d.id
+                   AND c.embedding IS NOT NULL
+              ) AS has_embedding,
               d.status, d.error, d.created_at
          FROM ws_documents d
         WHERE d.project_id = $1
@@ -164,6 +171,7 @@ export async function getWorkspaceContext(): Promise<WorkspaceContext | null> {
       kind: row.kind,
       charCount: row.char_count,
       chunkCount: row.chunk_count,
+      hasEmbedding: row.has_embedding,
       status: row.status,
       error: row.error,
       createdAt: toIso(row.created_at),

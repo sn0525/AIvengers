@@ -5,6 +5,7 @@ import {
   type WorkspaceAgentId,
 } from './agents';
 import type { WorkspaceChatMessage } from './chat-types';
+import type { RagSource } from './rag-types';
 import {
   buildWorkspaceSystemPrompt,
   toChatMessages,
@@ -94,6 +95,7 @@ export type RunWorkspaceAgentsInput = {
   context: WorkspaceContext;
   question: string;
   history: WorkspaceChatMessage[];
+  sources?: readonly RagSource[];
   signal?: AbortSignal;
   onEvent?: (event: OrchestratorEvent) => void;
 };
@@ -102,6 +104,7 @@ const PRIOR_AGENTS: Record<
   WorkspaceAgentId,
   readonly WorkspaceAgentId[]
 > = {
+  general: [],
   planner: [],
   architect: ['planner'],
   engineer: ['planner', 'architect'],
@@ -110,6 +113,8 @@ const PRIOR_AGENTS: Record<
 };
 
 const STAGE_INSTRUCTION: Record<WorkspaceAgentId, string> = {
+  general:
+    '汎用 AI として、ペルソナを付けずに簡潔に回答してください。',
   planner:
     '企画として、目的・利用者・価値・スコープ・成功条件・未確定事項を整理してください。前段の出力はありません。',
   architect:
@@ -184,6 +189,7 @@ function buildStageMessages(
   question: string,
   history: WorkspaceChatMessage[],
   results: WorkspaceAgentRunResult[],
+  sources: readonly RagSource[],
 ): ChatMessage[] {
   const agent = getWorkspaceAgent(agentId);
   const priorIds = PRIOR_AGENTS[agentId];
@@ -209,7 +215,10 @@ function buildStageMessages(
   const historyMessages = toChatMessages(previousHistory.slice(-4));
 
   return [
-    { role: 'system', content: buildWorkspaceSystemPrompt(context, agent) },
+    {
+      role: 'system',
+      content: buildWorkspaceSystemPrompt(context, agent, sources),
+    },
     ...historyMessages,
     { role: 'user', content: userContent },
   ];
@@ -219,6 +228,7 @@ export async function runWorkspaceAgents({
   context,
   question,
   history,
+  sources = [],
   signal,
   onEvent,
 }: RunWorkspaceAgentsInput): Promise<OrchestratorResult> {
@@ -264,6 +274,7 @@ export async function runWorkspaceAgents({
         question,
         history,
         results,
+        sources,
       );
       for await (const chunk of streamChatCompletion(messages, {
         thinking: true,

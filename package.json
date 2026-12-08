@@ -12,9 +12,12 @@
     "test": "vitest run",
     "db:migrate": "node --env-file=.env scripts/migrate.mjs",
     "db:check": "node --env-file=.env scripts/check-db.mjs",
-    "db:seed:workspace": "node --env-file=.env scripts/seed-workspace.mjs"
+    "db:seed:workspace": "node --env-file=.env scripts/seed-workspace.mjs",
+    "db:reindex:workspace": "node --env-file=.env --env-file=.env.local scripts/reindex-workspace.mjs",
+    "eval:rag": "node --experimental-strip-types --env-file=.env --env-file=.env.local scripts/eval-rag.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "clsx": "^2.1.1",
     "lucide-react": "^1.86.0",
     "next": "16.4.5",

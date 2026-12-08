@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Paperclip, Send, Square, Users } from 'lucide-react';
@@ -14,6 +15,10 @@ import type {
   WorkspaceConversation,
 } from '@/lib/workspace/chat-types';
 import type { WorkspaceContext } from '@/lib/workspace/repository';
+import type {
+  RagSearchMode,
+  WorkspaceCitation,
+} from '@/lib/workspace/rag-types';
 import {
   useChatStream,
   type ChatAgentProgress,
@@ -21,7 +26,10 @@ import {
   type ChatFinishResult,
 } from '@/hooks/useChatStream';
 import { cn } from '@/lib/utils/cn';
+import { copyText } from '@/lib/utils/clipboard';
 import { useWorkspaceMode } from './WorkspaceModeProvider';
+import { useWorkspaceAnswer } from './WorkspaceAnswerProvider';
+import { AnswerSaveDialog } from './AnswerSaveDialog';
 
 type AnswerStatus = 'streaming' | 'done' | 'stopped' | 'error';
 
@@ -29,6 +37,8 @@ type DisplayMessage = WorkspaceChatMessage & {
   localStatus?: AnswerStatus;
   mode?: 'single' | 'multi';
   agents?: ChatAgentProgress[];
+  searchMode?: RagSearchMode;
+  sourceCount?: number;
 };
 
 const DEFAULT_EXPERT_ID = 'architect';
@@ -44,6 +54,7 @@ function formatTime(value: string): string {
 }
 
 function resolveAgent(expertId: string | null) {
+  if (expertId === 'general') return getWorkspaceAgent('general');
   return (
     WORKSPACE_AGENTS.find((agent) => agent.id === expertId) ??
     getWorkspaceAgent(DEFAULT_EXPERT_ID)
@@ -94,7 +105,30 @@ const MULTI_STATUS_CLASS: Record<ChatAgentStatus, string> = {
   skipped: 'text-faint',
 };
 
-function MarkdownContent({ content }: { content: string }) {
+function MarkdownContent({
+  content,
+  citations = [],
+  activeCitation = null,
+  onCitationClick,
+}: {
+  content: string;
+  citations?: readonly WorkspaceCitation[];
+  activeCitation?: number | null;
+  onCitationClick?: (marker: number) => void;
+}) {
+  const citationMarkers = new Set(
+    citations.map((citation) => citation.marker),
+  );
+  const renderedContent =
+    citationMarkers.size > 0
+      ? content.replace(/\[(\d+)\]/g, (match, value) => {
+          const marker = Number(value);
+          return citationMarkers.has(marker)
+            ? `[${marker}](#citation-${marker})`
+            : match;
+        })
+      : content;
+
   return (
     <div className="min-w-0 space-y-2 text-[12.5px] leading-[1.9] text-ink-2">
       <ReactMarkdown
@@ -150,16 +184,47 @@ function MarkdownContent({ content }: { content: string }) {
               {children}
             </pre>
           ),
-          a: ({ children, href }) => (
-            <a
-              href={href}
-              target="_blank"
-              rel="noreferrer"
-              className="text-blue-ink underline underline-offset-2"
-            >
-              {children}
-            </a>
-          ),
+          a: ({ children, href }) => {
+            if (typeof href === 'string' && href.startsWith('#citation-')) {
+              const marker = Number(href.slice('#citation-'.length));
+              if (
+                Number.isInteger(marker) &&
+                citationMarkers.has(marker)
+              ) {
+                const label = `[${marker}]`;
+                const chipClass = cn(
+                  'mx-0.5 inline-flex min-w-4 items-center justify-center rounded-chip px-1 py-0 align-baseline text-[9px] font-bold leading-[1.5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/40',
+                  activeCitation === marker
+                    ? 'bg-blue text-surface'
+                    : 'bg-blue-soft text-blue-ink hover:bg-blue-soft/70',
+                );
+                if (onCitationClick) {
+                  return (
+                    <button
+                      type="button"
+                      aria-label={`引用 ${marker} を表示`}
+                      aria-pressed={activeCitation === marker}
+                      onClick={() => onCitationClick(marker)}
+                      className={chipClass}
+                    >
+                      {label}
+                    </button>
+                  );
+                }
+                return <span className={chipClass}>{label}</span>;
+              }
+            }
+            return (
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="text-blue-ink underline underline-offset-2"
+              >
+                {children}
+              </a>
+            );
+          },
           blockquote: ({ children }) => (
             <blockquote className="border-l-2 border-line-2 pl-3 text-muted">
               {children}
@@ -185,7 +250,7 @@ function MarkdownContent({ content }: { content: string }) {
           hr: () => <hr className="my-3 border-line" />,
         }}
       >
-        {content}
+        {renderedContent}
       </ReactMarkdown>
     </div>
   );
@@ -232,12 +297,35 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
   const mode = message.mode ?? 'single';
   const isMulti = mode === 'multi';
   const agents = message.agents ?? [];
+  const { activeMarker, showAnswer, selectCitation } =
+    useWorkspaceAnswer();
+  const citations = message.citations ?? [];
+  const coverage = message.coverage ?? null;
+  const hasCitations = citations.length > 0;
+  const [saveMode, setSaveMode] = useState<'artifact' | 'decision' | null>(null);
+  const [copied, setCopied] = useState(false);
+  const canPersist =
+    !isStreaming &&
+    Boolean(message.content) &&
+    message.id !== 'live-answer' &&
+    !message.id.startsWith('local-');
+  const handleCitationClick = (marker: number) => {
+    showAnswer({
+      messageId: message.id,
+      citations,
+      coverage,
+      searchMode: message.searchMode ?? (hasCitations ? 'hybrid' : 'none'),
+      sourceCount: message.sourceCount ?? citations.length,
+    });
+    selectCitation(marker);
+  };
 
   return (
-    <article
-      aria-labelledby={headingId}
-      className="rounded-card border border-line bg-surface shadow-card"
-    >
+    <>
+      <article
+        aria-labelledby={headingId}
+        className="rounded-card border border-line bg-surface shadow-card"
+      >
       <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-4 py-3">
         <span
           className={cn(
@@ -269,10 +357,19 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
           {STATUS_LABEL[status]}
         </span>
         <span
-          className="inline-flex shrink-0 items-center gap-1 rounded-chip bg-amber-soft px-2 py-0.5 text-[9px] font-medium text-amber"
-          title="RAG は P5' で実装予定です"
+          className={cn(
+            'inline-flex shrink-0 items-center gap-1 rounded-chip px-2 py-0.5 text-[9px] font-medium',
+            hasCitations
+              ? 'bg-teal-soft text-teal'
+              : 'bg-amber-soft text-amber',
+          )}
+          title={
+            hasCitations
+              ? `引用 ${citations.length} 件`
+              : 'この回答には引用がありません'
+          }
         >
-          根拠なし
+          {hasCitations ? `根拠 ${citations.length} 件` : '根拠なし'}
         </span>
       </div>
 
@@ -298,7 +395,12 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
 
         <div className="mt-3">
           {message.content ? (
-            <MarkdownContent content={message.content} />
+            <MarkdownContent
+              content={message.content}
+              citations={citations}
+              activeCitation={activeMarker}
+              onCitationClick={handleCitationClick}
+            />
           ) : isStreaming ? (
             <p className="flex items-center gap-2 text-[11px] text-muted">
               <span
@@ -326,27 +428,58 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
         <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-line pt-3">
           <button
             type="button"
-            disabled
-            title="成果物への保存は P6' で実装予定です"
-            className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
+            disabled={!canPersist}
+            title={
+              canPersist
+                ? "回答を成果物として保存します"
+                : "保存できる回答がありません"
+            }
+            onClick={() => setSaveMode('artifact')}
+            className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
           >
             成果物に保存
           </button>
           <button
             type="button"
-            disabled
-            title="決定への登録は P6' で実装予定です"
-            className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
+            disabled={!canPersist}
+            title={
+              canPersist
+                ? "回答から決定事項を作成します"
+                : "保存できる回答がありません"
+            }
+            onClick={() => setSaveMode('decision')}
+            className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
           >
             決定にする
           </button>
+          {canPersist ? (
+            <Link
+              href={`/artifacts?tab=tasks&messageId=${encodeURIComponent(message.id)}`}
+              className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+            >
+              タスクに分解
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              title="保存できる回答がありません"
+              className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
+            >
+              タスクに分解
+            </button>
+          )}
           <button
             type="button"
-            disabled
-            title="コピーは P6' で実装予定です"
-            className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
+            disabled={!message.content}
+            onClick={() => {
+              void copyText(message.content).then((ok) => {
+                if (ok) setCopied(true);
+              });
+            }}
+            className="rounded-button border border-line bg-surface px-2.5 py-1 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
           >
-            コピー
+            {copied ? 'コピーしました' : 'コピー'}
           </button>
           {status !== 'streaming' ? (
             <span className="ml-auto font-mono text-[9px] text-muted">
@@ -355,7 +488,17 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
           ) : null}
         </div>
       </div>
-    </article>
+      </article>
+      {saveMode ? (
+        <AnswerSaveDialog
+          mode={saveMode}
+          sourceMessageId={message.id}
+          content={message.content}
+          expertLabel={agent.name}
+          onClose={() => setSaveMode(null)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -573,6 +716,8 @@ export function ChatWorkspace({
   const selectedAgent = getWorkspaceAgent(DEFAULT_EXPERT_ID);
   const activeStep = context.steps.find((step) => step.status === 'active');
   const { mode, setMode } = useWorkspaceMode();
+  const { answer: latestAnswer, showAnswer } = useWorkspaceAnswer();
+  const [useRag, setUseRag] = useState(true);
 
   const [messages, setMessages] = useState<DisplayMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
@@ -600,10 +745,12 @@ export function ChatWorkspace({
       const tokensOut =
         result.usage?.completionTokens ??
         result.agents.reduce((sum, agent) => sum + agent.tokensOut, 0);
+      const messageId =
+        result.messageId ?? `local-assistant-${Date.now()}`;
       setMessages((prev) => [
         ...prev,
         {
-          id: result.messageId ?? `local-assistant-${Date.now()}`,
+          id: messageId,
           conversationId: conversation.id,
           role: 'assistant',
           expertId: result.expertId,
@@ -616,10 +763,21 @@ export function ChatWorkspace({
           localStatus: result.status,
           mode: result.mode,
           agents: result.agents,
+          citations: result.citations,
+          coverage: result.coverage,
+          searchMode: result.searchMode,
+          sourceCount: result.sourceCount,
         },
       ]);
+      showAnswer({
+        messageId,
+        citations: result.citations,
+        coverage: result.coverage,
+        searchMode: result.searchMode,
+        sourceCount: result.sourceCount,
+      });
     },
-    [conversation.id],
+    [conversation.id, showAnswer],
   );
 
   const chat = useChatStream({
@@ -627,8 +785,51 @@ export function ChatWorkspace({
     projectId: context.project.id,
     expertId: selectedAgent.id,
     mode,
+    useRag,
     onFinish: handleFinish,
   });
+
+  useEffect(() => {
+    const latest = [...initialMessages]
+      .reverse()
+      .find((message) => message.role === 'assistant');
+    if (!latest) return;
+    const citations = latest.citations ?? [];
+    const hasEmbedding = context.documents.some(
+      (document) => document.hasEmbedding,
+    );
+    showAnswer({
+      messageId: latest.id,
+      citations,
+      coverage: latest.coverage ?? null,
+      searchMode:
+        citations.length > 0
+          ? hasEmbedding
+            ? 'hybrid'
+            : 'lexical'
+          : 'none',
+      sourceCount: citations.length,
+    });
+  }, [initialMessages, context.documents, showAnswer]);
+
+  useEffect(() => {
+    if (!chat.isStreaming) return;
+    showAnswer({
+      messageId: chat.messageId ?? 'live-answer',
+      citations: chat.citations,
+      coverage: chat.coverage,
+      searchMode: chat.searchMode,
+      sourceCount: chat.sourceCount,
+    });
+  }, [
+    chat.isStreaming,
+    chat.citations,
+    chat.coverage,
+    chat.searchMode,
+    chat.sourceCount,
+    chat.messageId,
+    showAnswer,
+  ]);
 
   const handleSend = useCallback(() => {
     const text = input.trim();
@@ -684,8 +885,26 @@ export function ChatWorkspace({
         localStatus: 'streaming',
         mode: chat.mode,
         agents: chat.agents,
+        citations: chat.citations,
+        coverage: chat.coverage,
+        searchMode: chat.searchMode,
+        sourceCount: chat.sourceCount,
       }
     : null;
+  const hasDocuments = context.documents.length > 0;
+  const hasEmbedding = context.documents.some(
+    (document) => document.hasEmbedding,
+  );
+  const ragHint = !useRag
+    ? 'RAG OFF'
+    : chat.searchMode === 'lexical' || !hasDocuments || !hasEmbedding
+      ? '語彙検索のみ'
+      : 'ハイブリッド';
+  const ragHintTitle = !hasDocuments
+    ? '資料が0件です'
+    : !hasEmbedding
+      ? '埋め込みがありません。語彙検索のみ行います'
+      : undefined;
   const assistantCount =
     messages.filter((message) => message.role === 'assistant').length +
     (liveMessage ? 1 : 0);
@@ -723,7 +942,7 @@ export function ChatWorkspace({
             <span aria-hidden="true" className="text-faint">
               ·
             </span>
-            <span>参照 0 件</span>
+            <span>参照 {latestAnswer?.citations.length ?? 0} 件</span>
             <span aria-hidden="true" className="text-faint">
               ·
             </span>
@@ -847,11 +1066,41 @@ export function ChatWorkspace({
                 5 体の専門 AI
               </span>
             )}
-            <span
-              className="rounded-chip bg-amber-soft px-2 py-0.5 text-[9px] font-medium text-amber"
-              title="RAG は P5' で実装予定です"
+            <button
+              type="button"
+              role="switch"
+              aria-checked={useRag}
+              aria-label="RAG を切り替える"
+              disabled={chat.isStreaming}
+              onClick={() => setUseRag((current) => !current)}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-chip border px-2 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
+                useRag
+                  ? 'border-teal/30 bg-teal-soft text-teal'
+                  : 'border-line bg-surface-2 text-muted',
+              )}
             >
-              RAG なし
+              <span>RAG</span>
+              <span className="font-mono text-[9px]">
+                {useRag ? 'ON' : 'OFF'}
+              </span>
+              <span
+                className={cn(
+                  'flex h-3.5 w-6 items-center rounded-full p-0.5 transition-colors',
+                  useRag ? 'bg-teal' : 'bg-line-2',
+                )}
+                aria-hidden="true"
+              >
+                <span
+                  className={cn(
+                    'size-2.5 rounded-full bg-surface transition-transform',
+                    useRag ? 'translate-x-2.5' : 'translate-x-0',
+                  )}
+                />
+              </span>
+            </button>
+            <span className="text-[9px] text-muted" title={ragHintTitle}>
+              {ragHint}
             </span>
             <span className="ml-auto text-[9px] text-muted">
               ⌘↵ で送信

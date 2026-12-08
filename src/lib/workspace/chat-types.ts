@@ -1,3 +1,8 @@
+import type {
+  WorkspaceCitation,
+  WorkspaceCoverage,
+} from './rag-types';
+
 export type WorkspaceConversation = {
   id: string;
   projectId: string;
@@ -47,6 +52,10 @@ export type WorkspaceChatMessage = WorkspaceMessage & {
   mode?: 'single' | 'multi';
   /** マルチエージェントの実行履歴。単一モードでは空。 */
   agents?: WorkspaceChatAgent[];
+  /** 回答に付与された引用。 */
+  citations?: WorkspaceCitation[];
+  /** 引用カバレッジ。RAG なしの場合は null。 */
+  coverage?: WorkspaceCoverage | null;
 };
 
 export type ChatUsage = {

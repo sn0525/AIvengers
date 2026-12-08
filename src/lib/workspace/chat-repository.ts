@@ -9,6 +9,11 @@ import type {
   WorkspaceMessage,
   WorkspaceMessageRole,
 } from './chat-types';
+import type {
+  WorkspaceCitation,
+  WorkspaceCoverage,
+} from './rag-types';
+import { citationCoverage } from './rag-core';
 
 export type {
   ChatUsage,
@@ -124,6 +129,19 @@ type MessageRunStepRow = QueryResultRow & {
   latency_ms: number | null;
 };
 
+type CitationRow = QueryResultRow & {
+  id: string;
+  message_id: string;
+  marker: number;
+  rank: number;
+  score: number;
+  quote: string;
+  chunk_id: string | null;
+  document_id: string | null;
+  title: string | null;
+  heading: string | null;
+};
+
 function toChatAgentStatus(
   status: WorkspaceRunStepStatus,
 ): WorkspaceChatAgentStatus {
@@ -184,6 +202,45 @@ async function loadMessageRuns(
     });
   }
 
+  return resultMap;
+}
+
+function toCitation(row: CitationRow): WorkspaceCitation {
+  return {
+    id: row.id,
+    marker: row.marker,
+    chunkId: row.chunk_id,
+    documentId: row.document_id,
+    documentTitle: row.title ?? '削除された資料',
+    heading: row.heading ?? '',
+    quote: row.quote,
+    score: Number(row.score),
+    rank: row.rank,
+  };
+}
+
+async function loadMessageCitations(
+  messageIds: string[],
+): Promise<Map<string, WorkspaceCitation[]>> {
+  const resultMap = new Map<string, WorkspaceCitation[]>();
+  if (messageIds.length === 0) return resultMap;
+
+  const result = await query<CitationRow>(
+    `SELECT ci.id, ci.message_id, ci.marker, ci.rank, ci.score, ci.quote,
+            ci.chunk_id, ch.document_id, ch.heading, d.title
+       FROM ws_citations ci
+       LEFT JOIN ws_chunks ch ON ch.id = ci.chunk_id
+       LEFT JOIN ws_documents d ON d.id = ch.document_id
+      WHERE ci.message_id = ANY($1::uuid[])
+      ORDER BY ci.marker`,
+    [messageIds],
+  );
+
+  for (const row of result.rows) {
+    const citations = resultMap.get(row.message_id) ?? [];
+    citations.push(toCitation(row));
+    resultMap.set(row.message_id, citations);
+  }
   return resultMap;
 }
 
@@ -337,17 +394,28 @@ export async function listMessages(
     .filter((row) => row.role === 'assistant')
     .map((row) => row.id);
   const runs = await loadMessageRuns(assistantIds);
+  const citations = await loadMessageCitations(assistantIds);
 
   return result.rows.flatMap((row) => {
     if (row.role !== 'user' && row.role !== 'assistant') {
       return [];
     }
     const run = runs.get(row.id);
+    const messageCitations = citations.get(row.id) ?? [];
+    const coverage: WorkspaceCoverage | null =
+      row.role === 'assistant' && messageCitations.length > 0
+        ? citationCoverage(
+            row.content,
+            new Set(messageCitations.map((citation) => citation.marker)),
+          )
+        : null;
     return [
       {
         ...toMessage(row),
         role: row.role,
         ...(run ? { mode: run.mode, agents: run.agents } : {}),
+        citations: messageCitations,
+        coverage,
       },
     ];
   });
@@ -423,6 +491,78 @@ export async function updateConversationTitleIfDefault(
       WHERE id = $2 AND title = $3`,
     [title, conversationId, DEFAULT_CONVERSATION_TITLE],
   );
+}
+
+export type WorkspaceProjectMessage = {
+  id: string;
+  role: WorkspaceMessageRole;
+  expertId: string | null;
+  content: string;
+  createdAt: string;
+};
+
+export async function getMessageForProject(
+  messageId: string,
+  projectId: string,
+): Promise<WorkspaceProjectMessage | null> {
+  const result = await query<MessageRow>(
+    `SELECT m.id, m.conversation_id, m.role, m.expert_id, m.content,
+            m.reasoning, m.tokens_in, m.tokens_out, m.latency_ms,
+            m.created_at
+       FROM ws_messages m
+       JOIN ws_conversations c ON c.id = m.conversation_id
+      WHERE m.id = $1 AND c.project_id = $2`,
+    [messageId, projectId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  const message = toMessage(row);
+  return {
+    id: message.id,
+    role: message.role,
+    expertId: message.expertId,
+    content: message.content,
+    createdAt: message.createdAt,
+  };
+}
+
+export type CreateCitationInput = {
+  chunkId: string | null;
+  marker: number;
+  rank: number;
+  score: number;
+  quote: string;
+};
+
+export async function createCitations(
+  messageId: string,
+  citations: readonly CreateCitationInput[],
+): Promise<void> {
+  if (citations.length === 0) return;
+  await withTransaction(async (client) => {
+    for (const citation of citations) {
+      await client.query(
+        `INSERT INTO ws_citations
+           (message_id, chunk_id, marker, rank, score, quote)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          messageId,
+          citation.chunkId,
+          citation.marker,
+          citation.rank,
+          citation.score,
+          citation.quote,
+        ],
+      );
+    }
+  });
+}
+
+export async function listCitationsForMessage(
+  messageId: string,
+): Promise<WorkspaceCitation[]> {
+  const map = await loadMessageCitations([messageId]);
+  return map.get(messageId) ?? [];
 }
 
 export type CreateRunInput = {

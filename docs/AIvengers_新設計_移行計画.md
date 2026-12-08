@@ -557,6 +557,215 @@ RAG・実験モードはまだ入れません。
 実行したコマンドと build の結果を 10 行以内で報告してください。
 ```
 
+## 6.10 P6' のプロンプト（P5' 完了後）
+
+```text
+あなたは AIvengers の実装者です。P6' として、資料ライブラリ UI・成果物・決定事項・タスク分解を実装してください。
+実験条件（A〜D）はまだ入れません。
+
+# 最初に読む
+- docs/AIvengers_新設計_移行計画.md の §5（P6'）
+- docs/Aivengers_卒業研究設計書.md の §3.2（F-06/F-07/F-08）、§4.4（S-02/S-03）、§8.3.8（JSON）
+- 既存の documents API、documents-repository、ChatWorkspace、ContextPanel、LeftRail、chat-repository
+
+# 前提
+- ブランチ: feat/workspace-v2。P5' の RAG・引用は動作済み。
+- 既存の /api/v1、migrations、既存テスト、/experiment は変更しない。
+- 新規外部ライブラリは追加しない。
+- 回答の「成果物に保存」「決定にする」を実際に動かす。
+
+# 今回の範囲（P6' のみ）
+1. /library（S-02）:
+   - 資料一覧（タイトル、kind、文字数、chunks、embedding 有無、状態、更新日）
+   - 追加（md/txt/paste。タイトルと本文。2MB 制限）
+   - 再インデックス、削除（確認ダイアログ）
+   - 空状態・処理中・失敗の表示
+   - 左レールの「最近の資料」から /library へ移動できるようにする
+2. /artifacts（S-03）:
+   - タブ: 成果物 / 決定事項 / タスク
+   - 成果物の一覧・詳細・編集・削除
+   - 決定事項の一覧・追加・状態変更（提案/合意/却下）
+   - 空状態
+3. ANSWER のアクション:
+   - 「成果物に保存」→ タイトル・kind を決めて保存
+   - 「決定にする」→ code（D-01 連番）・本文・理由を保存
+   - 「コピー」を実装
+4. ContextPanel:
+   - 決定タブを実装（現在は disabled）
+   - 成果物タブは S-03 へのリンク、または簡易一覧
+5. タスク分解:
+   - POST /api/workspace/tasks/breakdown（元メッセージ ID から JSON を生成）
+   - zod 検証、失敗時 1 回再生成、それでも失敗なら 422
+   - タスク表の編集、Markdown / CSV 出力
+6. テスト:
+   - code 採番（D-01 連番）の単体テスト
+   - JSON スキーマの単体テスト
+   - 可能なら成果物・決定の CRUD 結合テスト
+
+# 制約
+- 実験条件はまだ入れない（condition NULL のまま）。
+- 質問本文をログや CSV に出さない。
+- 成果物・決定の削除は確認ダイアログを挟む。
+- 資料の本文をログに出さない。
+- 既存の RAG・引用表示を壊さない。
+
+# 完了条件
+- /library から資料を追加・再インデックス・削除できる。
+- 回答から成果物・決定を保存でき、/artifacts で編集できる。
+- 決定コードが D-01 から連番になる。
+- タスク分解が JSON で返り、Markdown / CSV にできる。
+- 空状態・エラー状態が表示される。
+- npm run check / npm run build が成功する。
+- /api/v1/health が 200 のまま。
+
+# 報告
+追加した画面、CRUD の確認、コード採番、タスク JSON、
+実行したコマンドと build の結果を 10 行以内で報告してください。
+```
+
+## 6.11 P7' のプロンプト（P6' 完了後）
+
+```text
+あなたは AIvengers の実装者です。P7' として、被験者実験モードと研究ダッシュボードを実装してください。
+
+# 最初に読む
+- docs/AIvengers_新設計_移行計画.md の §5（P7'）
+- docs/Aivengers_卒業研究設計書.md の §9（実験・評価）、§7.4（API-12/13/14）、
+  §4.4（S-04/S-05）、§12.6（受入）
+- 既存の ws_participants / ws_experiment_sessions / ws_experiment_events /
+  ws_sus_responses / ws_evaluations、chat route、repository、WorkspaceShell
+
+# 前提
+- ブランチ: feat/workspace-v2。P6' までの対話・RAG・成果物は動作済み。
+- 実験条件 A〜D はまだ未実装。condition は NULL のまま。
+- 既存の /api/v1、migrations、既存テストは変更しない。
+  旧 /experiment のテストページは /experiment/legacy に退避し、/experiment は新しい実験画面に置換する。
+- 被験者の質問本文はイベント payload / CSV に保存しない。
+- 既存の /api/v1・migrations 0001〜0012 を変更しない。
+
+# 今回の範囲（P7' のみ）
+1. src/lib/workspace/experiment-conditions.ts:
+   - 設計書 §9.3 の直交ラテン方格（CONDITION_ROWS / TASK_ROWS）
+   - assignSessions(orderIndex) → 4 セッション（condition / taskNo / position）
+   - 単体テストで、order 0〜3 の条件・課題・position が重複しないことを確認
+2. 参加者 API:
+   - POST /api/workspace/experiment/participants（P01 から採番、order_index = count % 4）
+   - GET /api/workspace/experiment/participants/[code]（4 セッション、次セッション、SUS 有無）
+   - POST /api/workspace/experiment/events（最大50件、event_uid で冪等、payload 許可キーのみ）
+   - POST /api/workspace/experiment/sus（10問、SUS 採点、upsert）
+   - POST /api/workspace/experiment/sessions/[id]/purge（会話削除）
+3. /experiment（新しい実験画面）:
+   - コード入力 → 同意 → 教示 → 課題（4条件）→ SUS → 終了
+   - タイマーはサーバーの started_at から計算。1課題6分。時間切れで自動保存。
+   - 質問回数 10 回まで。condition はサーバーで強制。
+   - リロード復元（sessionStorage + API）
+   - 中断確認
+   - /experiment を新画面に置換する。旧テストページは /experiment/legacy に移動し、
+     既存の logger / useStepLog の動作確認用として残す。
+4. イベント:
+   - src/lib/workspace/experiment-client.ts（localStorage キュー、30秒/オンライン復帰で送信）
+   - payload は §9.4 の許可キーのみ。自由文・質問本文・回答本文を入れない。
+   - 送信失敗時も操作を止めない。
+5. chat route の実験連携:
+   - request に experimentSessionId を追加。
+   - active なセッションのみ受け付け、condition から mode / useRag を強制上書きする。
+   - 条件 A: 汎用単一 AI（general）、RAG なし、マルチなし
+   - 条件 B: 専門 AI 1 体、RAG なし、マルチなし
+   - 条件 C: 専門 AI 1 体、RAG あり、マルチなし
+   - 条件 D: マルチ、RAG あり
+   - 会話に experiment_session_id を保存する（purge 用）。
+6. /research（S-05）:
+   - KPI（登録被験者 / 完了セッション / 平均所要時間 / SUS 平均）
+   - 条件別の比較、工程別滞在時間、セッション一覧
+   - ルーブリック入力（4観点、R1/R2）
+   - CSV エクスポート（events / summary、BOM、CRLF）
+   - RESEARCH_PASSCODE がある場合は簡易ゲート
+7. テスト:
+   - conditions / SUS / CSV / event payload の単体テスト
+   - P01 の 4 条件通しは手動確認
+
+# 制約
+- 条件をクライアントから変更できないようにする。
+- 研究用 CSV に messages.content を含めない。
+- 既存の単一/マルチ/RAG の通常利用を壊さない。
+- 新規外部ライブラリを追加しない。
+
+# 完了条件
+- P01 で 4 条件を順に実施でき、リロードで残り時間・質問回数が復元される。
+- events が DB に入り、CSV と件数が一致する。
+- SUS が保存され、ダッシュボードに反映される。
+- 条件 A〜D で mode / RAG / マルチがサーバー側で切り替わる。
+- npm run check / npm run build が成功する。
+- /api/v1/health が 200 のまま。
+
+# 報告
+P01 の通し結果、condition / run_steps / events の件数、SUS、CSV、
+条件の強制方法、残課題を 10 行以内で報告してください。
+```
+
+## 6.12 P8' のプロンプト（P7' 完了後）
+
+```text
+あなたは AIvengers の実装者です。P8' として、仕上げ・アクセシビリティ・E2E・デモ準備を行ってください。
+
+# 最初に読む
+- docs/Aivengers_新設計_移行計画.md の §5（P8'）
+- docs/Aivengers_卒業研究設計書.md の §12（受入）、§13（リスク）、§14（デモ）
+- 既存の README、package.json、ChatWorkspace、AnswerSaveDialog、ConfirmDialog、
+  ContextPanel、experiment/page.tsx、research/page.tsx
+
+# 前提
+- P7' まで動作済み。実験データ（P01）は消さず、必要なら別の検証用 DB で作業する。
+- 新規外部ライブラリは原則追加しない。E2E を入れる場合だけ Playwright を devDependency に追加する。
+- 既存の /api/v1、migrations、既存テストを変更しない。
+
+# 今回の範囲（P8' のみ）
+1. アクセシビリティ:
+   - AnswerSaveDialog / ConfirmDialog のフォーカストラップ、Esc 閉じ、初期フォーカス、復帰
+   - ContextPanel / ArtifactsWorkspace のタブを矢印キーで移動
+   - 主要画面の skip link、見出し階層、コントラスト、aria-busy
+   - キーボードだけで「質問→引用→保存→決定」を通す
+2. UX:
+   - ChatWorkspace を 3〜4 ファイルに分割（表示・メッセージ・入力・実行帯）
+   - 決定本文の編集 UI（PATCH は実装済み）
+   - エラー時の再試行導線、空状態、読み込み中のスケルトン
+   - モバイル 390px で 3 ペインがドロワーで操作できることを確認
+3. E2E（可能なら Playwright、難しければ手動チェックリスト）:
+   - 初回起動 → ログイン不要で質問 → SSE 回答 → リロード
+   - RAG ON → 引用チップ → 右パネル原文
+   - マルチ → 5 体の実行帯 → リロード復元
+   - 成果物保存 → /artifacts 編集 → 決定 D-xx → タスク分解
+   - /experiment の 1 セッション（6 分タイマーは短縮設定 or 手動）
+   - /research のパスコード、CSV ダウンロード
+4. ドキュメント:
+   - README にセットアップ、env、DB、seed、check、build、実験手順、データ削除
+   - デモ用の 3 分シナリオ
+   - 既知の制約（タスク案はクライアント状態、埋め込み初回 DL など）
+5. 仕上げ:
+   - console.error / 未処理 Promise の確認
+   - 画像・アイコンの不足、表記ゆれ（AIvengers）
+   - 実験前のデータクリア手順（P01 を消すか残すか明記）
+6. 受入:
+   - npm run check / npm run build
+   - /api/v1/health 200
+   - 主要 5 画面のスクリーンショット
+
+# 制約
+- 実験条件のサーバー強制を弱めない。
+- 質問本文・回答本文を研究 CSV / イベントに入れない。
+- 既存の RAG・引用・マルチ・実験を壊さない。
+
+# 完了条件
+- キーボードだけで主要操作が完了する。
+- E2E または手動チェックリストの結果が残っている。
+- README だけで第三者が起動・実験・デモできる。
+- check / build / health が成功する。
+
+# 報告
+修正した a11y、分割したファイル、E2E の結果、README の追加、
+残課題を 10 行以内で報告してください。
+```
+
 ## 7. リスクと戻し方
 
 | リスク | 対策 |
