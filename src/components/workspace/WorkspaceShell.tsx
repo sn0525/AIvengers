@@ -10,6 +10,7 @@ import { LeftRail } from "./LeftRail";
 import { StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
 import { WorkspaceDrawerProvider } from "./WorkspaceDrawerProvider";
+import { WorkspaceModeProvider } from "./WorkspaceModeProvider";
 
 export function WorkspaceShell({
   context,
@@ -21,8 +22,9 @@ export function WorkspaceShell({
   initialMessages: WorkspaceChatMessage[];
 }) {
   return (
-    <WorkspaceDrawerProvider>
-      <div className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-paper text-ink">
+    <WorkspaceModeProvider>
+      <WorkspaceDrawerProvider>
+        <div className="relative flex h-dvh min-h-0 flex-col overflow-hidden bg-paper text-ink">
         <a
           href="#workspace-main"
           className="absolute left-3 top-2 z-50 -translate-y-20 rounded-button bg-blue px-3 py-2 text-[11px] font-medium text-surface shadow-pop transition-transform focus:translate-y-0"
@@ -60,7 +62,8 @@ export function WorkspaceShell({
           </DrawerPanel>
         </div>
         <StatusBar conversationId={conversation?.id ?? null} />
-      </div>
-    </WorkspaceDrawerProvider>
+        </div>
+      </WorkspaceDrawerProvider>
+    </WorkspaceModeProvider>
   );
 }

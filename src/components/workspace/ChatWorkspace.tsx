@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Paperclip, Send, Square } from 'lucide-react';
+import { Check, Paperclip, Send, Square, Users } from 'lucide-react';
 import {
   WORKSPACE_AGENTS,
   WORKSPACE_AGENT_COLOR_CLASS,
@@ -14,13 +14,21 @@ import type {
   WorkspaceConversation,
 } from '@/lib/workspace/chat-types';
 import type { WorkspaceContext } from '@/lib/workspace/repository';
-import { useChatStream, type ChatFinishResult } from '@/hooks/useChatStream';
+import {
+  useChatStream,
+  type ChatAgentProgress,
+  type ChatAgentStatus,
+  type ChatFinishResult,
+} from '@/hooks/useChatStream';
 import { cn } from '@/lib/utils/cn';
+import { useWorkspaceMode } from './WorkspaceModeProvider';
 
 type AnswerStatus = 'streaming' | 'done' | 'stopped' | 'error';
 
 type DisplayMessage = WorkspaceChatMessage & {
   localStatus?: AnswerStatus;
+  mode?: 'single' | 'multi';
+  agents?: ChatAgentProgress[];
 };
 
 const DEFAULT_EXPERT_ID = 'architect';
@@ -68,6 +76,22 @@ const AGENT_STATUS_CLASS: Record<AnswerStatus, string> = {
   done: 'text-teal',
   stopped: 'text-amber',
   error: 'text-rose',
+};
+
+const MULTI_STATUS_LABEL: Record<ChatAgentStatus, string> = {
+  waiting: '待機',
+  running: '実行中',
+  done: '完了',
+  failed: '失敗',
+  skipped: 'スキップ',
+};
+
+const MULTI_STATUS_CLASS: Record<ChatAgentStatus, string> = {
+  waiting: 'text-muted',
+  running: 'text-blue',
+  done: 'text-teal',
+  failed: 'text-rose',
+  skipped: 'text-faint',
 };
 
 function MarkdownContent({ content }: { content: string }) {
@@ -205,6 +229,9 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
   const status: AnswerStatus = message.localStatus ?? 'done';
   const isStreaming = status === 'streaming';
   const headingId = `answer-heading-${message.id}`;
+  const mode = message.mode ?? 'single';
+  const isMulti = mode === 'multi';
+  const agents = message.agents ?? [];
 
   return (
     <article
@@ -229,7 +256,8 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
             {agent.name} AI の回答
           </h2>
           <p className="text-[9px] text-muted">
-            単一 AI · {formatTime(message.createdAt)}
+            {isMulti ? 'マルチエージェント' : '単一 AI'} ·{' '}
+            {formatTime(message.createdAt)}
           </p>
         </div>
         <span
@@ -249,13 +277,19 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
       </div>
 
       <div className="px-4 py-3.5">
-        <SingleAgentStrip
-          agentId={message.expertId}
-          status={status}
-          tokensIn={message.tokensIn}
-          tokensOut={message.tokensOut}
-          latencyMs={message.latencyMs}
-        />
+        {isMulti ? (
+          <MultiAgentStrip agents={agents} />
+        ) : (
+          <SingleAgentStrip
+            agentId={message.expertId}
+            status={status}
+            tokensIn={message.tokensIn}
+            tokensOut={message.tokensOut}
+            latencyMs={message.latencyMs}
+          />
+        )}
+
+        {isMulti ? <DiscussionLog agents={agents} /> : null}
 
         <ReasoningPanel
           reasoning={message.reasoning ?? ''}
@@ -271,7 +305,9 @@ function AnswerCard({ message }: { message: DisplayMessage }) {
                 className="size-1.5 animate-pulse rounded-full bg-blue"
                 aria-hidden="true"
               />
-              考えています…
+              {isMulti
+                ? '統合 AI が議論をまとめています…'
+                : '考えています…'}
             </p>
           ) : null}
         </div>
@@ -382,6 +418,149 @@ function SingleAgentStrip({
   );
 }
 
+function MultiAgentStrip({ agents }: { agents: ChatAgentProgress[] }) {
+  const byId = new Map(agents.map((agent) => [agent.expertId, agent]));
+
+  return (
+    <div className="rounded-panel border border-line bg-surface-2 p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1">
+        <p className="text-[10px] font-medium text-ink-2">
+          エージェント実行
+        </p>
+        <p className="font-mono text-[9px] text-muted">5 体 · 順次</p>
+      </div>
+      <ol
+        role="list"
+        aria-label="エージェントの実行状況"
+        className="mt-2 space-y-1"
+      >
+        {WORKSPACE_AGENTS.map((agent, index) => {
+          const progress = byId.get(agent.id);
+          const status: ChatAgentStatus = progress?.status ?? 'waiting';
+          const latency = progress?.latencyMs ?? null;
+          return (
+            <li
+              key={agent.id}
+              className="flex flex-wrap items-center gap-1.5 rounded-chip bg-surface px-2 py-1"
+            >
+              <span
+                className={cn(
+                  'flex size-5 shrink-0 items-center justify-center rounded-chip text-[9px] font-bold text-surface',
+                  WORKSPACE_AGENT_COLOR_CLASS[agent.id],
+                  (status === 'waiting' || status === 'skipped') &&
+                    'opacity-40',
+                )}
+                aria-hidden="true"
+              >
+                {agent.short}
+              </span>
+              <span className="font-mono text-[9px] text-faint">
+                {String(index + 1).padStart(2, '0')}
+              </span>
+              <span className="text-[9px] font-medium text-ink-2">
+                {agent.name}
+              </span>
+              <span
+                className={cn(
+                  'text-[9px] font-medium',
+                  MULTI_STATUS_CLASS[status],
+                )}
+              >
+                {MULTI_STATUS_LABEL[status]}
+              </span>
+              {status === 'running' ? (
+                <span
+                  className="size-1.5 animate-pulse rounded-full bg-blue"
+                  aria-hidden="true"
+                />
+              ) : null}
+              <span className="ml-auto font-mono text-[9px] text-muted">
+                {latency !== null
+                  ? `${(latency / 1000).toFixed(1)}s`
+                  : '—'}
+              </span>
+              {status === 'done' || status === 'failed' ? (
+                <span className="font-mono text-[9px] text-muted">
+                  {progress?.tokensIn ?? 0} in ·{' '}
+                  {progress?.tokensOut ?? 0} out
+                </span>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
+function DiscussionLog({ agents }: { agents: ChatAgentProgress[] }) {
+  const byId = new Map(agents.map((agent) => [agent.expertId, agent]));
+  const intermediate = WORKSPACE_AGENTS.filter(
+    (agent) => agent.id !== 'integrator',
+  );
+
+  return (
+    <details className="mt-3 rounded-panel border border-line bg-surface-2 px-3 py-2">
+      <summary className="cursor-pointer text-[10px] font-medium text-muted">
+        議論ログ（企画・設計・実装・検証）
+      </summary>
+      <div className="mt-2 max-h-80 space-y-3 overflow-y-auto border-t border-line pt-2">
+        {intermediate.map((agent) => {
+          const progress = byId.get(agent.id);
+          const status: ChatAgentStatus = progress?.status ?? 'waiting';
+          return (
+            <section key={agent.id} aria-label={`${agent.name} AI の出力`}>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={cn(
+                    'flex size-5 shrink-0 items-center justify-center rounded-chip text-[9px] font-bold text-surface',
+                    WORKSPACE_AGENT_COLOR_CLASS[agent.id],
+                    (status === 'waiting' || status === 'skipped') &&
+                      'opacity-40',
+                  )}
+                  aria-hidden="true"
+                >
+                  {agent.short}
+                </span>
+                <h3 className="text-[10px] font-bold text-ink-2">
+                  {agent.name} AI
+                </h3>
+                <span
+                  className={cn(
+                    'text-[9px] font-medium',
+                    MULTI_STATUS_CLASS[status],
+                  )}
+                >
+                  {MULTI_STATUS_LABEL[status]}
+                </span>
+                {progress?.latencyMs !== null &&
+                progress?.latencyMs !== undefined ? (
+                  <span className="ml-auto font-mono text-[9px] text-muted">
+                    {(progress.latencyMs / 1000).toFixed(1)}s
+                  </span>
+                ) : null}
+              </div>
+              {progress?.content ? (
+                <div className="mt-1.5 border-l-2 border-line-2 pl-2">
+                  <MarkdownContent content={progress.content} />
+                </div>
+              ) : (
+                <p className="mt-1 text-[10px] text-muted">
+                  {status === 'failed'
+                    ? 'この段は失敗しました。'
+                    : status === 'skipped'
+                      ? '実行されませんでした。'
+                      : '出力を待っています。'}
+                </p>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 export function ChatWorkspace({
   context,
   conversation,
@@ -393,6 +572,7 @@ export function ChatWorkspace({
 }) {
   const selectedAgent = getWorkspaceAgent(DEFAULT_EXPERT_ID);
   const activeStep = context.steps.find((step) => step.status === 'active');
+  const { mode, setMode } = useWorkspaceMode();
 
   const [messages, setMessages] = useState<DisplayMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
@@ -410,7 +590,16 @@ export function ChatWorkspace({
 
   const handleFinish = useCallback(
     (result: ChatFinishResult) => {
-      if (!result.content && !result.reasoning) return;
+      const hasAgentProgress =
+        result.mode === 'multi' &&
+        result.agents.some((agent) => agent.status !== 'waiting');
+      if (!result.content && !result.reasoning && !hasAgentProgress) return;
+      const tokensIn =
+        result.usage?.promptTokens ??
+        result.agents.reduce((sum, agent) => sum + agent.tokensIn, 0);
+      const tokensOut =
+        result.usage?.completionTokens ??
+        result.agents.reduce((sum, agent) => sum + agent.tokensOut, 0);
       setMessages((prev) => [
         ...prev,
         {
@@ -420,11 +609,13 @@ export function ChatWorkspace({
           expertId: result.expertId,
           content: result.content,
           reasoning: result.reasoning || null,
-          tokensIn: result.usage?.promptTokens ?? 0,
-          tokensOut: result.usage?.completionTokens ?? 0,
+          tokensIn,
+          tokensOut,
           latencyMs: result.usage?.latencyMs ?? null,
           createdAt: new Date().toISOString(),
           localStatus: result.status,
+          mode: result.mode,
+          agents: result.agents,
         },
       ]);
     },
@@ -435,6 +626,7 @@ export function ChatWorkspace({
     conversationId: conversation.id,
     projectId: context.project.id,
     expertId: selectedAgent.id,
+    mode,
     onFinish: handleFinish,
   });
 
@@ -474,14 +666,15 @@ export function ChatWorkspace({
     if (element) {
       element.scrollTop = element.scrollHeight;
     }
-  }, [messages, chat.content, chat.reasoning, chat.status]);
+  }, [messages, chat.content, chat.reasoning, chat.agents, chat.status]);
 
   const liveMessage: DisplayMessage | null = chat.isStreaming
     ? {
         id: 'live-answer',
         conversationId: conversation.id,
         role: 'assistant',
-        expertId: selectedAgent.id,
+        expertId:
+          chat.mode === 'multi' ? 'integrator' : selectedAgent.id,
         content: chat.content,
         reasoning: chat.reasoning || null,
         tokensIn: 0,
@@ -489,6 +682,8 @@ export function ChatWorkspace({
         latencyMs: null,
         createdAt: new Date().toISOString(),
         localStatus: 'streaming',
+        mode: chat.mode,
+        agents: chat.agents,
       }
     : null;
   const assistantCount =
@@ -593,26 +788,65 @@ export function ChatWorkspace({
 
           {chat.status === 'stopped' &&
           !chat.content &&
-          !chat.reasoning ? (
+          !chat.reasoning &&
+          !chat.agents.some((agent) => agent.status !== 'waiting') ? (
             <p className="mb-2 rounded-panel bg-amber-soft px-3 py-1.5 text-[10px] text-amber">
               停止しました。ここまでの内容を保存しました。
             </p>
           ) : null}
 
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-ink-2">
-              <span
+            <div
+              role="group"
+              aria-label="実行モード"
+              className="flex shrink-0 items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={mode === 'single'}
+                disabled={chat.isStreaming}
+                onClick={() => setMode('single')}
                 className={cn(
-                  'size-2 rounded-full',
-                  WORKSPACE_AGENT_COLOR_CLASS[selectedAgent.id],
+                  'rounded-button px-2.5 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
+                  mode === 'single'
+                    ? 'bg-surface text-blue-ink shadow-card'
+                    : 'text-muted',
                 )}
-                aria-hidden="true"
-              />
-              {selectedAgent.name} AI
-            </span>
-            <span className="rounded-chip bg-blue-soft px-2 py-0.5 text-[9px] font-medium text-blue-ink">
-              単一 AI
-            </span>
+              >
+                単一 AI
+              </button>
+              <button
+                type="button"
+                aria-pressed={mode === 'multi'}
+                disabled={chat.isStreaming}
+                onClick={() => setMode('multi')}
+                className={cn(
+                  'rounded-button px-2.5 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
+                  mode === 'multi'
+                    ? 'bg-surface text-blue-ink shadow-card'
+                    : 'text-muted',
+                )}
+              >
+                マルチ
+              </button>
+            </div>
+            {mode === 'single' ? (
+              <span className="inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-ink-2">
+                <span
+                  className={cn(
+                    'size-2 rounded-full',
+                    WORKSPACE_AGENT_COLOR_CLASS[selectedAgent.id],
+                  )}
+                  aria-hidden="true"
+                />
+                {selectedAgent.name} AI
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-chip border border-line bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-ink-2">
+                <Users size={12} className="text-muted" aria-hidden="true" />
+                5 体の専門 AI
+              </span>
+            )}
             <span
               className="rounded-chip bg-amber-soft px-2 py-0.5 text-[9px] font-medium text-amber"
               title="RAG は P5' で実装予定です"

@@ -480,6 +480,83 @@ RAG・実験モードはまだ入れません。
 残課題を 10 行以内で報告してください。
 ```
 
+## 6.9 P5' のプロンプト（P4' 完了後）
+
+```text
+あなたは AIvengers の実装者です。P5' として RAG（資料検索・引用）を実装してください。
+実験条件（A〜D）はまだ入れません。
+
+# 最初に読む
+- docs/Aivengers_新設計_移行計画.md の §5（P5'）
+- docs/Aivengers_卒業研究設計書.md の §8.5（RAG）、§7.4（API-04/06）、§9.1（条件 C/D の前提）
+- 既存の src/lib/workspace/repository.ts、chat-repository.ts、chat-sse.ts、
+  route.ts、ChatWorkspace.tsx、ContextPanel.tsx、fixtures/order-system-spec.md
+
+# 前提
+- ブランチ: feat/workspace-v2。P4' の単一/マルチチャットは動作済み。
+- ws_documents / ws_chunks は 0012 で作成済み。seed で 18 chunks（embedding NULL）が入っている。
+- 既存の /api/v1、migrations 0001〜0012、既存テスト、/experiment は変更しない。
+- 外部の埋め込み API は使わない。ローカルの multilingual-e5-small（384 次元）を使う。
+
+# 今回の範囲（P5' のみ）
+1. 依存と設定:
+   - npm i @huggingface/transformers
+   - next.config.ts に serverExternalPackages: ["@huggingface/transformers"]
+   - .env.example に EMBEDDING_PROVIDER / EMBEDDING_MODEL / EMBEDDING_DIM を追加（実値は .env.local）
+2. src/lib/workspace/rag.ts:
+   - chunkDocument（見出し対応、400〜700字、80字オーバーラップ）
+   - embed（passage: / query: の接頭辞、L2 正規化、384 次元）
+   - hybridSearch（pgvector 上位20 + pg_trgm 上位20 を RRF k=60 で統合、上位6件）
+   - buildSources / parseCitations / citationCoverage
+3. scripts/reindex-workspace.mjs:
+   - 既存の ws_documents をチャンク化し直し、ws_chunks を更新
+   - 埋め込みを付与（失敗時は embedding NULL のまま語彙検索）
+   - package.json に db:reindex:workspace を追加
+4. /api/workspace/documents:
+   - GET 一覧、POST 取り込み（title/kind/content、2MB、md/txt/paste）
+   - DELETE、POST /[id]/reindex
+   - 取り込み時にチャンク化＋埋め込み。失敗しても status='ready' で語彙検索のみ。
+5. /api/workspace/chat:
+   - request に useRag: boolean を追加。
+   - useRag=true なら質問で hybridSearch し、<sources> を組み立てる。
+   - 単一・マルチの全エージェントに同じ sources を渡す。
+   - 完了時に ws_citations を保存し、SSE の citations イベントを done の前に送る。
+   - done に coverage を追加。
+6. 引用の復元:
+   - listMessages で ws_citations を assistant メッセージに付与する。
+   - ChatWorkspace の回答本文で [n] を引用チップとして表示し、右パネルと連動させる。
+   - ContextPanel を実データの citations / coverage に差し替える。
+   - 右パネルと ChatWorkspace の間で最新引用を共有するため、
+     WorkspaceAnswerProvider（client context）を追加するか、同等の仕組みを入れる。
+7. RAG の ON/OFF:
+   - コンポーザーに「RAG」トグルを追加。既定は ON。
+   - 資料が 0 件、または埋め込み不可の場合は「語彙検索のみ」と表示。
+8. テスト:
+   - chunkDocument / RRF / parseCitations / coverage の単体テスト。
+   - fixtures/eval-rag.json の 12 問で hit@6 を測る scripts/eval-rag.ts。
+9. 既存の ContextPanel の「引用は P5' で実装」プレースホルダを削除し、実データ表示に置き換える。
+
+# 制約
+- 実験条件 A〜D はまだ入れない（condition は NULL のまま）。
+- 回答本文・資料本文をログに出さない。
+- 引用番号は 1 始まりで sources と一致させる。範囲外は捨てる。
+- RAG が失敗してもチャットは止めない（語彙検索または RAG なしで続行）。
+- 既存の単一/マルチの動作を壊さない。
+
+# 完了条件
+- 資料を取り込み、再インデックスできる。
+- RAG ON の質問で引用が付き、右パネルに原文が出る。
+- 引用チップを押すと該当カードが分かる。
+- 引用 0 件なら「根拠なし」表示。
+- マルチでも同じ sources が使われ、run_steps が保存される。
+- npm run check / npm run build が成功する。
+- scripts/eval-rag.ts の hit@6 が 0.8 以上。
+
+# 報告
+取り込んだ資料、chunks 数、引用の確認、hit@6、マルチでの sources、
+実行したコマンドと build の結果を 10 行以内で報告してください。
+```
+
 ## 7. リスクと戻し方
 
 | リスク | 対策 |

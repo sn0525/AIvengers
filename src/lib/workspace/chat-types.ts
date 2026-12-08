@@ -23,8 +23,30 @@ export type WorkspaceMessage = {
   createdAt: string;
 };
 
+export type WorkspaceChatAgentStatus =
+  | 'waiting'
+  | 'running'
+  | 'done'
+  | 'failed'
+  | 'skipped';
+
+export type WorkspaceChatAgent = {
+  expertId: string;
+  ordinal: number;
+  status: WorkspaceChatAgentStatus;
+  content: string;
+  reasoning: string;
+  tokensIn: number;
+  tokensOut: number;
+  latencyMs: number | null;
+};
+
 export type WorkspaceChatMessage = WorkspaceMessage & {
   role: WorkspaceChatRole;
+  /** 実行モード。過去のメッセージには無い場合がある。 */
+  mode?: 'single' | 'multi';
+  /** マルチエージェントの実行履歴。単一モードでは空。 */
+  agents?: WorkspaceChatAgent[];
 };
 
 export type ChatUsage = {

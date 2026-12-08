@@ -2,6 +2,8 @@ import 'server-only';
 import type { QueryResultRow } from 'pg';
 import { query, withTransaction } from '@/lib/db';
 import type {
+  WorkspaceChatAgent,
+  WorkspaceChatAgentStatus,
   WorkspaceChatMessage,
   WorkspaceConversation,
   WorkspaceMessage,
@@ -109,6 +111,81 @@ type RunStepRow = QueryResultRow & {
 };
 
 const DEFAULT_CONVERSATION_TITLE = '新しい会話';
+
+type MessageRunStepRow = QueryResultRow & {
+  message_id: string;
+  mode: WorkspaceRunMode;
+  expert_id: string;
+  ordinal: number;
+  status: WorkspaceRunStepStatus;
+  content: string;
+  tokens_in: number | null;
+  tokens_out: number | null;
+  latency_ms: number | null;
+};
+
+function toChatAgentStatus(
+  status: WorkspaceRunStepStatus,
+): WorkspaceChatAgentStatus {
+  switch (status) {
+    case 'running':
+    case 'done':
+    case 'failed':
+    case 'skipped':
+      return status;
+    default:
+      return 'waiting';
+  }
+}
+
+/**
+ * assistant メッセージに紐づく run / run_steps を読み、リロード時の
+ * 5 体の実行帯・議論ログを復元する。
+ */
+async function loadMessageRuns(
+  messageIds: string[],
+): Promise<
+  Map<string, { mode: 'single' | 'multi'; agents: WorkspaceChatAgent[] }>
+> {
+  const resultMap = new Map<
+    string,
+    { mode: 'single' | 'multi'; agents: WorkspaceChatAgent[] }
+  >();
+  if (messageIds.length === 0) return resultMap;
+
+  const result = await query<MessageRunStepRow>(
+    `SELECT r.message_id, r.mode, s.expert_id, s.ordinal, s.status,
+            s.content, s.tokens_in, s.tokens_out, s.latency_ms
+       FROM ws_runs r
+       JOIN ws_run_steps s ON s.run_id = r.id
+      WHERE r.message_id = ANY($1::uuid[])
+      ORDER BY r.created_at, s.ordinal`,
+    [messageIds],
+  );
+
+  for (const row of result.rows) {
+    let entry = resultMap.get(row.message_id);
+    if (!entry) {
+      entry = {
+        mode: row.mode === 'multi' ? 'multi' : 'single',
+        agents: [],
+      };
+      resultMap.set(row.message_id, entry);
+    }
+    entry.agents.push({
+      expertId: row.expert_id,
+      ordinal: row.ordinal,
+      status: toChatAgentStatus(row.status),
+      content: row.content,
+      reasoning: '',
+      tokensIn: row.tokens_in ?? 0,
+      tokensOut: row.tokens_out ?? 0,
+      latencyMs: row.latency_ms,
+    });
+  }
+
+  return resultMap;
+}
 
 function toIso(value: Date | string): string {
   return value instanceof Date
@@ -256,11 +333,23 @@ export async function listMessages(
     [conversationId],
   );
 
+  const assistantIds = result.rows
+    .filter((row) => row.role === 'assistant')
+    .map((row) => row.id);
+  const runs = await loadMessageRuns(assistantIds);
+
   return result.rows.flatMap((row) => {
     if (row.role !== 'user' && row.role !== 'assistant') {
       return [];
     }
-    return [{ ...toMessage(row), role: row.role }];
+    const run = runs.get(row.id);
+    return [
+      {
+        ...toMessage(row),
+        role: row.role,
+        ...(run ? { mode: run.mode, agents: run.agents } : {}),
+      },
+    ];
   });
 }
 

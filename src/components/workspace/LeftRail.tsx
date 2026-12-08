@@ -3,7 +3,6 @@ import {
   Circle,
   CircleDot,
   FileText,
-  Users,
 } from "lucide-react";
 import {
   WORKSPACE_AGENTS,
@@ -15,6 +14,7 @@ import type {
 } from "@/lib/workspace/repository";
 import { mockSelectedAgentId } from "@/lib/workspace/mock";
 import { cn } from "@/lib/utils/cn";
+import { ModeToggle } from "./ModeToggle";
 
 const STEP_ICON: Record<WorkspaceContextStep["status"], typeof Check> = {
   done: Check,
@@ -206,21 +206,7 @@ export function LeftRail({ context }: { context: WorkspaceContext | null }) {
           })}
         </ul>
 
-        <div className="mt-2 flex items-center justify-between rounded-button border border-line bg-surface px-2.5 py-2">
-          <span className="flex items-center gap-1.5 text-[10px] font-medium text-ink-2">
-            <Users size={12} className="text-muted" aria-hidden="true" />
-            マルチエージェント
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="text-[9px] font-medium text-teal">ON</span>
-            <span
-              className="flex h-4 w-7 items-center rounded-full bg-teal p-0.5"
-              aria-hidden="true"
-            >
-              <span className="ml-auto size-3 rounded-full bg-surface" />
-            </span>
-          </span>
-        </div>
+        <ModeToggle />
       </section>
 
       <section>

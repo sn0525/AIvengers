@@ -25,8 +25,23 @@ export type ChatSseErrorData = {
   message: string;
 };
 
+export type ChatSseAgentData = {
+  expertId: string;
+  ordinal: number;
+  status: 'start' | 'done' | 'failed' | 'skipped';
+};
+
+export type ChatSseAgentEndData = {
+  expertId: string;
+  tokensIn: number;
+  tokensOut: number;
+  latencyMs: number;
+};
+
 export type ChatSseEvent =
   | { event: 'run'; data: ChatSseRunData }
+  | { event: 'agent'; data: ChatSseAgentData }
+  | { event: 'agent_end'; data: ChatSseAgentEndData }
   | { event: 'reasoning' | 'delta'; data: ChatSseTextData }
   | { event: 'done'; data: ChatSseDoneData }
   | { event: 'error'; data: ChatSseErrorData };
@@ -107,6 +122,47 @@ function toChatSseEvent(
           mode: payload.mode,
           agentCount: payload.agentCount,
           model: payload.model,
+        },
+      };
+    }
+    case 'agent': {
+      if (
+        !isString(payload.expertId) ||
+        !isNumber(payload.ordinal) ||
+        !(
+          payload.status === 'start' ||
+          payload.status === 'done' ||
+          payload.status === 'failed' ||
+          payload.status === 'skipped'
+        )
+      ) {
+        return null;
+      }
+      return {
+        event: 'agent',
+        data: {
+          expertId: payload.expertId,
+          ordinal: payload.ordinal,
+          status: payload.status,
+        },
+      };
+    }
+    case 'agent_end': {
+      if (
+        !isString(payload.expertId) ||
+        !isNumber(payload.tokensIn) ||
+        !isNumber(payload.tokensOut) ||
+        !isNumber(payload.latencyMs)
+      ) {
+        return null;
+      }
+      return {
+        event: 'agent_end',
+        data: {
+          expertId: payload.expertId,
+          tokensIn: payload.tokensIn,
+          tokensOut: payload.tokensOut,
+          latencyMs: payload.latencyMs,
         },
       };
     }

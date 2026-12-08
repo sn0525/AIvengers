@@ -25,12 +25,18 @@ import {
   toChatMessages,
 } from '@/lib/workspace/prompts';
 import { getWorkspaceContext } from '@/lib/workspace/repository';
+import {
+  OrchestratorError,
+  runWorkspaceAgents,
+  type WorkspaceAgentRunResult,
+} from '@/lib/workspace/orchestrator';
 
 const requestSchema = z.object({
   conversationId: z.string().uuid().nullable().optional(),
   projectId: z.string().uuid(),
   message: z.string().trim().min(1).max(4000),
   expertId: z.enum(WORKSPACE_AGENT_IDS),
+  mode: z.enum(['single', 'multi']).default('single'),
   retry: z.boolean().optional(),
 });
 
@@ -88,6 +94,7 @@ export async function POST(request: Request) {
 
   const agent = getWorkspaceAgent(input.expertId);
   const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
+  const isMulti = input.mode === 'multi';
   const startedAt = Date.now();
 
   // 再試行時、前回すでに保存済みのユーザーメッセージがあれば再利用する。
@@ -138,9 +145,9 @@ export async function POST(request: Request) {
   try {
     run = await createRun({
       conversationId: conversation.id,
-      mode: 'expert',
+      mode: isMulti ? 'multi' : 'expert',
       model,
-      agentCount: 1,
+      agentCount: isMulti ? 5 : 1,
     });
   } catch (error) {
     console.error('workspace chat: run failed', error);
@@ -181,10 +188,182 @@ export async function POST(request: Request) {
 
       send('run', {
         runId,
-        mode: 'expert',
-        agentCount: 1,
+        mode: isMulti ? 'multi' : 'expert',
+        agentCount: isMulti ? 5 : 1,
         model,
       });
+
+      if (isMulti) {
+        let results: WorkspaceAgentRunResult[] = [];
+        let usage = { promptTokens: 0, completionTokens: 0 };
+        let finalResult: WorkspaceAgentRunResult | null = null;
+        let multiFailure: { code: string; message: string } | null = null;
+        let multiAborted = false;
+
+        try {
+          const outcome = await runWorkspaceAgents({
+            context,
+            question: input.message,
+            history,
+            signal: upstream.signal,
+            onEvent: (event) => {
+              if (event.type === 'agent') {
+                send('agent', {
+                  expertId: event.expertId,
+                  ordinal: event.ordinal,
+                  status: event.status,
+                });
+              } else if (event.type === 'agent_end') {
+                send('agent_end', {
+                  expertId: event.expertId,
+                  tokensIn: event.tokensIn,
+                  tokensOut: event.tokensOut,
+                  latencyMs: event.latencyMs,
+                });
+              } else if (event.type === 'reasoning') {
+                send('reasoning', {
+                  expertId: event.expertId,
+                  text: event.text,
+                });
+              } else {
+                send('delta', {
+                  expertId: event.expertId,
+                  text: event.text,
+                });
+              }
+            },
+          });
+          results = outcome.results;
+          usage = outcome.usage;
+          finalResult = outcome.final;
+        } catch (error) {
+          if (error instanceof OrchestratorError) {
+            results = error.results;
+            usage = error.usage;
+            if (error.code === 'ABORTED' || clientAborted) {
+              multiAborted = true;
+            } else {
+              multiFailure = {
+                code: 'ALL_AGENTS_FAILED',
+                message: error.message,
+              };
+            }
+          } else if (clientAborted || upstream.signal.aborted) {
+            multiAborted = true;
+          } else {
+            multiFailure = toChatError(error);
+          }
+        }
+
+        const latencyMs = Date.now() - startedAt;
+        const status: 'done' | 'aborted' | 'error' = multiAborted
+          ? 'aborted'
+          : multiFailure
+            ? 'error'
+            : 'done';
+        let messageId: string | null = null;
+
+        try {
+          for (const result of results) {
+            await createRunStep({
+              runId,
+              expertId: result.agentId,
+              ordinal: result.ordinal,
+              status: result.status,
+              content: result.content,
+              tokensIn: result.tokensIn,
+              tokensOut: result.tokensOut,
+              latencyMs: result.latencyMs,
+              error: result.error,
+            });
+          }
+
+          const finalSource =
+            finalResult ??
+            results.find(
+              (result) =>
+                result.agentId === 'integrator' &&
+                result.content.trim().length > 0,
+            ) ??
+            null;
+
+          if (finalSource && finalSource.content.trim().length > 0) {
+            const assistant = await createMessage({
+              conversationId,
+              role: 'assistant',
+              expertId: finalSource.agentId,
+              content: finalSource.content,
+              reasoning: finalSource.reasoning || null,
+              tokensIn: usage.promptTokens,
+              tokensOut: usage.completionTokens,
+              latencyMs,
+            });
+            messageId = assistant.id;
+          }
+
+          await finishRun(runId, {
+            status,
+            messageId,
+            tokensIn: usage.promptTokens,
+            tokensOut: usage.completionTokens,
+            latencyMs,
+            costUsd: null,
+            error: multiFailure?.message ?? null,
+          });
+        } catch (error) {
+          console.error('workspace chat: multi save failed', error);
+          if (!multiFailure) {
+            multiFailure = {
+              code: 'INTERNAL_ERROR',
+              message: '回答の保存に失敗しました',
+            };
+          }
+          await finishRun(runId, {
+            status: 'error',
+            messageId,
+            tokensIn: usage.promptTokens,
+            tokensOut: usage.completionTokens,
+            latencyMs,
+            error: multiFailure.message,
+          }).catch(() => {});
+        }
+
+        request.signal.removeEventListener('abort', onAbort);
+
+        if (clientAborted) {
+          try {
+            controller.close();
+          } catch {
+            // クライアント切断済み
+          }
+          return;
+        }
+
+        if (multiFailure || !messageId) {
+          send(
+            'error',
+            multiFailure ?? {
+              code: 'INTERNAL_ERROR',
+              message: '回答の保存に失敗しました',
+            },
+          );
+        } else {
+          send('done', {
+            runId,
+            messageId,
+            usage: { ...usage, latencyMs },
+            costUsd: null,
+            coverage: null,
+          });
+        }
+
+        try {
+          controller.close();
+        } catch {
+          // クライアント切断済み
+        }
+        return;
+      }
 
       let content = '';
       let reasoning = '';

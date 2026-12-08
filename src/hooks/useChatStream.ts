@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { parseChatSseBuffer } from '@/lib/workspace/chat-sse';
+import {
+  parseChatSseBuffer,
+  type ChatSseEvent,
+} from '@/lib/workspace/chat-sse';
+import { WORKSPACE_AGENTS } from '@/lib/workspace/agents';
 import type { ChatUsage } from '@/lib/workspace/chat-types';
 
 export type ChatStreamStatus =
@@ -11,11 +15,33 @@ export type ChatStreamStatus =
   | 'stopped'
   | 'error';
 
+export type ChatRunMode = 'single' | 'multi';
+
+export type ChatAgentStatus =
+  | 'waiting'
+  | 'running'
+  | 'done'
+  | 'failed'
+  | 'skipped';
+
+export type ChatAgentProgress = {
+  expertId: string;
+  ordinal: number;
+  status: ChatAgentStatus;
+  content: string;
+  reasoning: string;
+  tokensIn: number;
+  tokensOut: number;
+  latencyMs: number | null;
+};
+
 export type ChatFinishResult = {
   status: 'done' | 'stopped' | 'error';
   runId: string | null;
   messageId: string | null;
   expertId: string;
+  mode: ChatRunMode;
+  agents: ChatAgentProgress[];
   content: string;
   reasoning: string;
   usage: ChatUsage | null;
@@ -30,6 +56,7 @@ type UseChatStreamOptions = {
   conversationId: string;
   projectId: string;
   expertId: string;
+  mode: ChatRunMode;
   onFinish?: (result: ChatFinishResult) => void;
 };
 
@@ -48,6 +75,7 @@ export function useChatStream({
   conversationId,
   projectId,
   expertId,
+  mode: requestedMode,
   onFinish,
 }: UseChatStreamOptions) {
   const [status, setStatus] = useState<ChatStreamStatus>('idle');
@@ -57,9 +85,12 @@ export function useChatStream({
   const [usage, setUsage] = useState<ChatUsage | null>(null);
   const [messageId, setMessageId] = useState<string | null>(null);
   const [runId, setRunId] = useState<string | null>(null);
+  const [mode, setMode] = useState<ChatRunMode>(requestedMode);
+  const [agents, setAgents] = useState<ChatAgentProgress[]>([]);
 
   const abortRef = useRef<AbortController | null>(null);
   const lastMessageRef = useRef<string | null>(null);
+  const lastModeRef = useRef<ChatRunMode>(requestedMode);
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
 
@@ -70,7 +101,11 @@ export function useChatStream({
   }, []);
 
   const execute = useCallback(
-    async (message: string, options: { retry?: boolean } = {}) => {
+    async (
+      message: string,
+      requestMode: ChatRunMode,
+      options: { retry?: boolean } = {},
+    ) => {
       if (abortRef.current) return;
 
       const controller = new AbortController();
@@ -83,15 +118,102 @@ export function useChatStream({
       setUsage(null);
       setMessageId(null);
       setRunId(null);
+      setMode(requestMode);
+      setAgents([]);
 
       let contentLocal = '';
       let reasoningLocal = '';
       let usageLocal: ChatUsage | null = null;
       let messageIdLocal: string | null = null;
       let runIdLocal: string | null = null;
+      let runModeLocal: ChatRunMode = requestMode;
       let streamError: ChatStreamError | null = null;
       let doneEvent = false;
       let finalized = false;
+      const agentsLocal = new Map<string, ChatAgentProgress>();
+
+      const syncAgents = () => {
+        setAgents(
+          [...agentsLocal.values()].sort((a, b) => a.ordinal - b.ordinal),
+        );
+      };
+
+      const getAgentProgress = (
+        agentId: string,
+        ordinal = 0,
+      ): ChatAgentProgress => {
+        const existing = agentsLocal.get(agentId);
+        if (existing) return existing;
+        const created: ChatAgentProgress = {
+          expertId: agentId,
+          ordinal,
+          status: 'waiting',
+          content: '',
+          reasoning: '',
+          tokensIn: 0,
+          tokensOut: 0,
+          latencyMs: null,
+        };
+        agentsLocal.set(agentId, created);
+        return created;
+      };
+
+      const updateAgent = (
+        agentId: string,
+        patch: Partial<ChatAgentProgress>,
+      ) => {
+        const current = getAgentProgress(agentId, patch.ordinal ?? 0);
+        agentsLocal.set(agentId, { ...current, ...patch });
+        syncAgents();
+      };
+
+      const initializeMultiAgents = () => {
+        WORKSPACE_AGENTS.forEach((agent, index) => {
+          if (agentsLocal.has(agent.id)) return;
+          agentsLocal.set(agent.id, {
+            expertId: agent.id,
+            ordinal: index + 1,
+            status: 'waiting',
+            content: '',
+            reasoning: '',
+            tokensIn: 0,
+            tokensOut: 0,
+            latencyMs: null,
+          });
+        });
+        syncAgents();
+      };
+
+      const buildFinalAgents = (): ChatAgentProgress[] => {
+        if (
+          runModeLocal !== 'multi' ||
+          (runIdLocal === null && agentsLocal.size === 0)
+        ) {
+          return [];
+        }
+        return WORKSPACE_AGENTS.map((agent, index) => {
+          const current = agentsLocal.get(agent.id);
+          if (current) {
+            if (current.status === 'waiting') {
+              return { ...current, status: 'skipped' };
+            }
+            if (current.status === 'running') {
+              return { ...current, status: 'failed' };
+            }
+            return current;
+          }
+          return {
+            expertId: agent.id,
+            ordinal: index + 1,
+            status: 'skipped',
+            content: '',
+            reasoning: '',
+            tokensIn: 0,
+            tokensOut: 0,
+            latencyMs: null,
+          };
+        });
+      };
 
       const finalize = (
         finishStatus: 'done' | 'stopped' | 'error',
@@ -104,16 +226,95 @@ export function useChatStream({
         setUsage(usageLocal);
         setMessageId(messageIdLocal);
         setRunId(runIdLocal);
+        setMode(runModeLocal);
+        const finalAgents = buildFinalAgents();
+        setAgents(finalAgents);
         abortRef.current = null;
         onFinishRef.current?.({
           status: finishStatus,
           runId: runIdLocal,
           messageId: messageIdLocal,
-          expertId,
+          expertId: runModeLocal === 'multi' ? 'integrator' : expertId,
+          mode: runModeLocal,
+          agents: finalAgents,
           content: contentLocal,
           reasoning: reasoningLocal,
           usage: usageLocal,
         });
+      };
+
+      const handleEvent = (event: ChatSseEvent) => {
+        switch (event.event) {
+          case 'run':
+            runIdLocal = event.data.runId;
+            setRunId(runIdLocal);
+            runModeLocal =
+              event.data.mode === 'multi' ? 'multi' : 'single';
+            setMode(runModeLocal);
+            if (runModeLocal === 'multi') {
+              initializeMultiAgents();
+            }
+            break;
+          case 'agent': {
+            const agentStatus: ChatAgentStatus =
+              event.data.status === 'start'
+                ? 'running'
+                : event.data.status;
+            updateAgent(event.data.expertId, {
+              ordinal: event.data.ordinal,
+              status: agentStatus,
+            });
+            break;
+          }
+          case 'agent_end':
+            updateAgent(event.data.expertId, {
+              tokensIn: event.data.tokensIn,
+              tokensOut: event.data.tokensOut,
+              latencyMs: event.data.latencyMs,
+            });
+            break;
+          case 'reasoning':
+            if (runModeLocal === 'multi') {
+              const current = agentsLocal.get(event.data.expertId);
+              updateAgent(event.data.expertId, {
+                reasoning: `${current?.reasoning ?? ''}${event.data.text}`,
+              });
+            }
+            if (
+              runModeLocal === 'single' ||
+              event.data.expertId === 'integrator'
+            ) {
+              reasoningLocal += event.data.text;
+              setReasoning(reasoningLocal);
+            }
+            break;
+          case 'delta':
+            if (runModeLocal === 'multi') {
+              const current = agentsLocal.get(event.data.expertId);
+              updateAgent(event.data.expertId, {
+                content: `${current?.content ?? ''}${event.data.text}`,
+              });
+            }
+            if (
+              runModeLocal === 'single' ||
+              event.data.expertId === 'integrator'
+            ) {
+              contentLocal += event.data.text;
+              setContent(contentLocal);
+            }
+            break;
+          case 'done':
+            usageLocal = event.data.usage;
+            messageIdLocal = event.data.messageId;
+            setUsage(usageLocal);
+            setMessageId(messageIdLocal);
+            doneEvent = true;
+            break;
+          case 'error':
+            streamError = event.data;
+            setError(streamError);
+            break;
+        }
       };
 
       try {
@@ -125,6 +326,7 @@ export function useChatStream({
             projectId,
             message,
             expertId,
+            mode: requestMode,
             retry: options.retry ?? false,
           }),
           signal: controller.signal,
@@ -165,51 +367,14 @@ export function useChatStream({
           buffer = parsed.rest;
 
           for (const event of parsed.events) {
-            switch (event.event) {
-              case 'run':
-                runIdLocal = event.data.runId;
-                setRunId(runIdLocal);
-                break;
-              case 'reasoning':
-                reasoningLocal += event.data.text;
-                setReasoning(reasoningLocal);
-                break;
-              case 'delta':
-                contentLocal += event.data.text;
-                setContent(contentLocal);
-                break;
-              case 'done':
-                usageLocal = event.data.usage;
-                messageIdLocal = event.data.messageId;
-                setUsage(usageLocal);
-                setMessageId(messageIdLocal);
-                doneEvent = true;
-                break;
-              case 'error':
-                streamError = event.data;
-                setError(streamError);
-                break;
-            }
+            handleEvent(event);
           }
         }
 
         if (buffer.trim().length > 0) {
           const final = parseChatSseBuffer(`${buffer}\n\n`);
           for (const event of final.events) {
-            if (event.event === 'delta') {
-              contentLocal += event.data.text;
-              setContent(contentLocal);
-            } else if (event.event === 'reasoning') {
-              reasoningLocal += event.data.text;
-              setReasoning(reasoningLocal);
-            } else if (event.event === 'done') {
-              usageLocal = event.data.usage;
-              messageIdLocal = event.data.messageId;
-              doneEvent = true;
-            } else if (event.event === 'error') {
-              streamError = event.data;
-              setError(streamError);
-            }
+            handleEvent(event);
           }
         }
 
@@ -246,15 +411,16 @@ export function useChatStream({
   const send = useCallback(
     async (message: string) => {
       lastMessageRef.current = message;
-      await execute(message, { retry: false });
+      lastModeRef.current = requestedMode;
+      await execute(message, requestedMode, { retry: false });
     },
-    [execute],
+    [execute, requestedMode],
   );
 
   const retry = useCallback(async () => {
     const message = lastMessageRef.current;
     if (!message) return;
-    await execute(message, { retry: true });
+    await execute(message, lastModeRef.current, { retry: true });
   }, [execute]);
 
   const stop = useCallback(() => {
@@ -272,6 +438,8 @@ export function useChatStream({
     usage,
     messageId,
     runId,
+    mode,
+    agents,
     isStreaming: status === 'streaming',
   };
 }
