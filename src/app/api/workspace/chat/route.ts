@@ -192,12 +192,12 @@ export async function POST(request: Request) {
 
   let context;
   try {
-    context = await getWorkspaceContext();
+    context = await getWorkspaceContext(input.projectId);
   } catch (error) {
     console.error('workspace chat: context failed', error);
     return jsonError(500, 'INTERNAL_ERROR', 'プロジェクト情報を取得できませんでした');
   }
-  if (!context || context.project.id !== input.projectId) {
+  if (!context) {
     return jsonError(404, 'NOT_FOUND', 'プロジェクトが見つかりません');
   }
 
