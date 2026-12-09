@@ -3,6 +3,14 @@ import type {
   WorkspaceCoverage,
 } from './rag-types';
 
+export type WorkspaceConversationExpert =
+  | 'team'
+  | 'planner'
+  | 'architect'
+  | 'engineer'
+  | 'critic'
+  | 'integrator';
+
 export type WorkspaceConversation = {
   id: string;
   projectId: string;

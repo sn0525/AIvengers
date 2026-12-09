@@ -6,6 +6,7 @@ import type {
   WorkspaceChatAgentStatus,
   WorkspaceChatMessage,
   WorkspaceConversation,
+  WorkspaceConversationExpert,
   WorkspaceMessage,
   WorkspaceMessageRole,
 } from './chat-types';
@@ -19,6 +20,7 @@ export type {
   ChatUsage,
   WorkspaceChatMessage,
   WorkspaceConversation,
+  WorkspaceConversationExpert,
   WorkspaceMessage,
 } from './chat-types';
 
@@ -326,6 +328,7 @@ function toRunStep(row: RunStepRow): WorkspaceRunStep {
  */
 export async function getOrCreateConversation(
   projectId: string,
+  expertKey: WorkspaceConversationExpert = 'team',
 ): Promise<WorkspaceConversation> {
   return withTransaction(async (client) => {
     const project = await client.query<{ id: string }>(
@@ -341,9 +344,10 @@ export async function getOrCreateConversation(
          FROM ws_conversations
         WHERE project_id = $1
           AND experiment_session_id IS NULL
+          AND expert_key = $2
         ORDER BY updated_at DESC, id DESC
         LIMIT 1`,
-      [projectId],
+      [projectId, expertKey],
     );
     const existingRow = existing.rows[0];
     if (existingRow) {
@@ -351,10 +355,10 @@ export async function getOrCreateConversation(
     }
 
     const created = await client.query<ConversationRow>(
-      `INSERT INTO ws_conversations (project_id)
-       VALUES ($1)
+      `INSERT INTO ws_conversations (project_id, expert_key)
+       VALUES ($1, $2)
        RETURNING id, project_id, title, condition, created_at, updated_at`,
-      [projectId],
+      [projectId, expertKey],
     );
     const createdRow = created.rows[0];
     if (!createdRow) {

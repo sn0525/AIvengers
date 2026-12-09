@@ -22,9 +22,14 @@ function formatDate(value: string): string {
   return DATE_FORMATTER.format(new Date(value));
 }
 
-export default async function NotesPage() {
+export default async function NotesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ project?: string }>;
+}) {
   await connection();
-  const context = await getWorkspaceContext();
+  const params = await searchParams;
+  const context = await getWorkspaceContext(params.project);
   const notes = context
     ? (await listArtifacts(context.project.id)).filter(
         (artifact) => artifact.kind === 'note',
@@ -46,7 +51,14 @@ export default async function NotesPage() {
           <span className="text-faint">/</span>
           <div className="flex items-center gap-2">
             <Bookmark size={14} className="text-blue" aria-hidden="true" />
-            <h1 className="text-[14px] font-bold">設計メモ</h1>
+            <h1 className="text-[14px] font-bold">
+            設計メモ
+            {context ? (
+              <span className="ml-2 text-[10px] font-normal text-muted">
+                {context.project.name}
+              </span>
+            ) : null}
+          </h1>
           </div>
           <span className="ml-auto text-[10px] text-muted">{notes.length} 件</span>
         </div>

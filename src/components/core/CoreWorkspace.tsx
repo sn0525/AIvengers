@@ -16,13 +16,16 @@ import {
   WORKSPACE_AGENT_COLOR_CLASS,
   getWorkspaceAgent,
   type WorkspaceAgent,
-  type WorkspaceAgentId,
 } from '@/lib/workspace/agents';
 import type {
   WorkspaceChatMessage,
   WorkspaceConversation,
+  WorkspaceConversationExpert,
 } from '@/lib/workspace/chat-types';
-import type { WorkspaceContext } from '@/lib/workspace/repository';
+import type {
+  WorkspaceContext,
+  WorkspaceContextProject,
+} from '@/lib/workspace/repository';
 import type { ChatAgentProgress, ChatFinishResult } from '@/hooks/useChatStream';
 import { useChatStream } from '@/hooks/useChatStream';
 import type { WorkspaceCitation } from '@/lib/workspace/rag-types';
@@ -36,7 +39,6 @@ import {
   SingleAgentStrip,
 } from '@/components/workspace/ChatAgentStrip';
 
-type Partner = 'team' | WorkspaceAgentId;
 type CoreMessage = WorkspaceChatMessage & {
   mode?: 'single' | 'multi';
   agents?: ChatAgentProgress[];
@@ -101,23 +103,202 @@ function isUuid(value: string): boolean {
   );
 }
 
-function EmptyWorkspace() {
+function expertLabel(expertKey: WorkspaceConversationExpert): string {
+  return expertKey === 'team'
+    ? '5 体チーム'
+    : `${getWorkspaceAgent(expertKey).name} AI`;
+}
+
+function workspaceHref(
+  projectId: string,
+  expertKey: WorkspaceConversationExpert,
+): string {
+  return `/?project=${encodeURIComponent(projectId)}&expert=${expertKey}`;
+}
+
+function ProjectTabs({
+  projects,
+  projectId,
+  expertKey,
+}: {
+  projects: WorkspaceContextProject[];
+  projectId: string;
+  expertKey: WorkspaceConversationExpert;
+}) {
   return (
-    <section className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4 py-12">
-      <div className="w-full rounded-card border border-line bg-surface p-6 text-center shadow-card">
-        <span className="mx-auto flex size-10 items-center justify-center rounded-button bg-blue-soft text-blue">
-          <Users size={18} aria-hidden="true" />
-        </span>
-        <h1 className="mt-3 text-[20px] font-bold text-ink">
-          5 体の専門 AI に相談する
-        </h1>
-        <p className="mt-2 text-[12.5px] leading-[1.9] text-muted">
-          仕様書の内容をもとに、企画・設計・実装・検証の観点からレビューします。
-        </p>
-        <p className="mt-3 text-[11px] text-muted">
-          「抜けを探す」から始めるのがおすすめです。
-        </p>
+    <section aria-label="プロジェクト" className="rounded-card border border-line bg-surface p-2.5">
+      <h2 className="px-1.5 text-[9px] font-semibold uppercase tracking-wider text-muted">
+        プロジェクト
+      </h2>
+      <ul className="mt-1.5 space-y-0.5">
+        {projects.map((project) => {
+          const active = project.id === projectId;
+          return (
+            <li key={project.id}>
+              <Link
+                href={workspaceHref(project.id, expertKey)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'block truncate rounded-button px-2 py-1.5 text-[11px] font-medium',
+                  active
+                    ? 'bg-blue-soft text-blue-ink'
+                    : 'text-ink-2 hover:bg-surface-2',
+                )}
+              >
+                {project.name}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function ExpertTabs({
+  projectId,
+  expertKey,
+}: {
+  projectId: string;
+  expertKey: WorkspaceConversationExpert;
+}) {
+  return (
+    <section aria-label="相談相手" className="mt-3 rounded-card border border-line bg-surface p-2.5">
+      <h2 className="px-1.5 text-[9px] font-semibold uppercase tracking-wider text-muted">
+        相談相手
+      </h2>
+      <ul className="mt-1.5 space-y-0.5">
+        <li>
+          <Link
+            href={workspaceHref(projectId, 'team')}
+            aria-current={expertKey === 'team' ? 'page' : undefined}
+            className={cn(
+              'flex items-center gap-2 rounded-button px-2 py-1.5 text-[11px] font-medium',
+              expertKey === 'team'
+                ? 'bg-blue-soft text-blue-ink'
+                : 'text-ink-2 hover:bg-surface-2',
+            )}
+          >
+            <Users size={13} aria-hidden="true" />
+            5 体チーム
+          </Link>
+        </li>
+        {WORKSPACE_AGENTS.map((agent) => {
+          const active = expertKey === agent.id;
+          return (
+            <li key={agent.id}>
+              <Link
+                href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex items-center gap-2 rounded-button px-2 py-1.5 text-[11px] font-medium',
+                  active
+                    ? 'bg-blue-soft text-blue-ink'
+                    : 'text-ink-2 hover:bg-surface-2',
+                )}
+              >
+                <span
+                  className={cn(
+                    'flex size-4 items-center justify-center rounded-chip text-[8px] font-bold text-surface',
+                    WORKSPACE_AGENT_COLOR_CLASS[agent.id],
+                  )}
+                  aria-hidden="true"
+                >
+                  {agent.short}
+                </span>
+                {agent.name} AI
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function MobileTabs({
+  projects,
+  projectId,
+  expertKey,
+}: {
+  projects: WorkspaceContextProject[];
+  projectId: string;
+  expertKey: WorkspaceConversationExpert;
+}) {
+  return (
+    <div className="mb-3 space-y-2 lg:hidden">
+      <div className="flex gap-1 overflow-x-auto pb-1">
+        {projects.map((project) => (
+          <Link
+            key={project.id}
+            href={workspaceHref(project.id, expertKey)}
+            aria-current={project.id === projectId ? 'page' : undefined}
+            className={cn(
+              'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
+              project.id === projectId
+                ? 'border-blue bg-blue-soft text-blue-ink'
+                : 'border-line bg-surface text-muted',
+            )}
+          >
+            {project.name}
+          </Link>
+        ))}
       </div>
+      <div className="flex gap-1 overflow-x-auto pb-1">
+        <Link
+          href={workspaceHref(projectId, 'team')}
+          className={cn(
+            'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
+            expertKey === 'team'
+              ? 'border-blue bg-blue-soft text-blue-ink'
+              : 'border-line bg-surface text-muted',
+          )}
+        >
+          5 体チーム
+        </Link>
+        {WORKSPACE_AGENTS.map((agent) => (
+          <Link
+            key={agent.id}
+            href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert)}
+            className={cn(
+              'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
+              expertKey === agent.id
+                ? 'border-blue bg-blue-soft text-blue-ink'
+                : 'border-line bg-surface text-muted',
+            )}
+          >
+            {agent.name}
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function EmptyWorkspace({ expertKey }: { expertKey: WorkspaceConversationExpert }) {
+  const isTeam = expertKey === 'team';
+  const agent = isTeam ? null : getWorkspaceAgent(expertKey);
+  return (
+    <section className="mx-auto flex w-full max-w-2xl flex-col items-center px-4 py-12 text-center">
+      <span
+        className={cn(
+          'flex size-10 items-center justify-center rounded-button',
+          isTeam ? 'bg-blue-soft text-blue' : 'bg-surface-2 text-ink-2',
+        )}
+      >
+        {isTeam ? <Users size={18} aria-hidden="true" /> : agent?.short}
+      </span>
+      <h1 className="mt-3 text-[20px] font-bold text-ink">
+        {isTeam ? '5 体の専門 AI に相談する' : `${agent?.name} AI と会話する`}
+      </h1>
+      <p className="mt-2 max-w-md text-[12.5px] leading-[1.9] text-muted">
+        {isTeam
+          ? '企画・設計・実装・検証の観点からレビューし、統合 AI が 1 つの答えにまとめます。'
+          : `${agent?.name} AI が、このプロジェクトの資料を根拠に回答します。`}
+      </p>
+      <p className="mt-3 text-[10px] text-muted">
+        下の「抜けを探す」から始めるのがおすすめです。
+      </p>
     </section>
   );
 }
@@ -187,11 +368,13 @@ function CitationList({
 
 function AnswerBlock({
   message,
+  projectId,
   onSave,
   saving,
   saved,
 }: {
   message: CoreMessage;
+  projectId: string;
   onSave: (message: CoreMessage) => void;
   saving: boolean;
   saved: boolean;
@@ -296,7 +479,7 @@ function AnswerBlock({
           </button>
           {saved ? (
             <Link
-              href="/notes"
+              href={`/notes?project=${encodeURIComponent(projectId)}`}
               className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-ink hover:underline"
             >
               メモ一覧を見る <ArrowRight size={11} aria-hidden="true" />
@@ -313,19 +496,20 @@ function AnswerBlock({
 }
 
 function LiveAnswer({
-  partner,
+  expertKey,
   agents,
   content,
   citations,
 }: {
-  partner: Partner;
+  expertKey: WorkspaceConversationExpert;
   agents: ChatAgentProgress[];
   content: string;
   citations: WorkspaceCitation[];
 }) {
-  const isTeam = partner === 'team';
-  const agent =
-    partner === 'team' ? getWorkspaceAgent('integrator') : getWorkspaceAgent(partner);
+  const isTeam = expertKey === 'team';
+  const agent = isTeam
+    ? getWorkspaceAgent('integrator')
+    : getWorkspaceAgent(expertKey);
   return (
     <article
       aria-busy="true"
@@ -354,7 +538,7 @@ function LiveAnswer({
           <MultiAgentStrip agents={agents} />
         ) : (
           <SingleAgentStrip
-            agentId={partner}
+            agentId={expertKey}
             status="streaming"
             tokensIn={0}
             tokensOut={0}
@@ -381,18 +565,21 @@ function LiveAnswer({
 }
 
 export function CoreWorkspace({
+  projects,
   context,
   conversation,
+  expertKey,
   initialMessages,
 }: {
+  projects: WorkspaceContextProject[];
   context: WorkspaceContext;
   conversation: WorkspaceConversation;
+  expertKey: WorkspaceConversationExpert;
   initialMessages: WorkspaceChatMessage[];
 }) {
   const [messages, setMessages] = useState<CoreMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
   );
-  const [partner, setPartner] = useState<Partner>('team');
   const [input, setInput] = useState('');
   const [lastSent, setLastSent] = useState<string | null>(null);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
@@ -403,11 +590,7 @@ export function CoreWorkspace({
 
   const handleFinish = useCallback(
     (result: ChatFinishResult) => {
-      if (
-        !result.content &&
-        !result.reasoning &&
-        result.agents.length === 0
-      ) {
+      if (!result.content && !result.reasoning && result.agents.length === 0) {
         return;
       }
       setMessages((previous) => [
@@ -441,8 +624,8 @@ export function CoreWorkspace({
   const chat = useChatStream({
     conversationId: conversation.id,
     projectId: context.project.id,
-    expertId: partner === 'team' ? 'architect' : partner,
-    mode: partner === 'team' ? 'multi' : 'single',
+    expertId: expertKey === 'team' ? 'architect' : expertKey,
+    mode: expertKey === 'team' ? 'multi' : 'single',
     useRag: true,
     onFinish: handleFinish,
   });
@@ -513,146 +696,126 @@ export function CoreWorkspace({
     }
   };
 
-  const currentExpert =
-    partner === 'team' ? null : getWorkspaceAgent(partner);
-  const isTeam = partner === 'team';
+  const isTeam = expertKey === 'team';
+  const currentExpert = isTeam ? null : getWorkspaceAgent(expertKey);
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
+  const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
 
   return (
     <div className="flex min-h-dvh flex-col bg-paper text-ink">
       <SkipLink href="#core-main" />
       <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto w-full max-w-4xl px-4 py-3 sm:px-6">
-          <div className="flex flex-wrap items-center gap-3">
-            <Link href="/" className="flex items-center gap-2" aria-label="AIvengers ホーム">
-              <span className="flex size-8 items-center justify-center rounded-button bg-blue text-surface">
-                <Users size={16} aria-hidden="true" />
-              </span>
-              <span className="text-[15px] font-bold tracking-tight">AIvengers</span>
-            </Link>
-            <span className="text-faint">/</span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-[12px] font-semibold text-ink">
-                {context.project.name}
-              </p>
-              <p className="truncate text-[10px] text-muted">
-                {context.steps.find((step) => step.status === 'active')?.name ?? '設計レビュー'}
-              </p>
-            </div>
-            <Link
-              href="/notes"
-              className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
-            >
-              <Bookmark size={12} aria-hidden="true" />
-              設計メモ
-            </Link>
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
+          <Link href="/" className="flex items-center gap-2" aria-label="AIvengers ホーム">
+            <span className="flex size-8 items-center justify-center rounded-button bg-blue text-surface">
+              <Users size={16} aria-hidden="true" />
+            </span>
+            <span className="text-[15px] font-bold tracking-tight">AIvengers</span>
+          </Link>
+          <span className="text-faint">/</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12px] font-semibold text-ink">
+              設計レビュー
+            </p>
+            <p className="truncate text-[10px] text-muted">
+              {expertLabel(expertKey)} ・{' '}
+              {context.steps.find((step) => step.status === 'active')?.name ?? '要件定義'}
+            </p>
           </div>
+          <Link
+            href={notesHref}
+            className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+          >
+            <Bookmark size={12} aria-hidden="true" />
+            設計メモ
+          </Link>
+        </div>
+      </header>
 
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-[10px] font-medium text-muted">相談相手</span>
-            <div className="flex items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5">
-              <button
-                type="button"
-                disabled={chat.isStreaming}
-                aria-pressed={isTeam}
-                onClick={() => setPartner('team')}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
-                  isTeam ? 'bg-surface text-blue-ink shadow-card' : 'text-muted',
-                )}
-              >
-                <Users size={11} aria-hidden="true" />
-                5 体チーム
-              </button>
-              <button
-                type="button"
-                disabled={chat.isStreaming}
-                aria-pressed={!isTeam}
-                onClick={() => {
-                  setPartner((current) => (current === 'team' ? 'architect' : current));
-                }}
-                className={cn(
-                  'rounded-button px-2.5 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
-                  !isTeam ? 'bg-surface text-blue-ink shadow-card' : 'text-muted',
-                )}
-              >
-                1 体に聞く
-              </button>
+      <div className="mx-auto flex w-full max-w-6xl flex-1 gap-5 px-4 py-4 sm:px-6">
+        <aside className="hidden w-48 shrink-0 lg:block">
+          <ProjectTabs
+            projects={projects}
+            projectId={context.project.id}
+            expertKey={expertKey}
+          />
+          <ExpertTabs projectId={context.project.id} expertKey={expertKey} />
+        </aside>
+
+        <div className="min-w-0 flex-1">
+          <MobileTabs
+            projects={projects}
+            projectId={context.project.id}
+            expertKey={expertKey}
+          />
+
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <span
+              className={cn(
+                'flex size-8 items-center justify-center rounded-chip text-[11px] font-bold text-surface',
+                isTeam
+                  ? 'bg-blue'
+                  : WORKSPACE_AGENT_COLOR_CLASS[currentExpert!.id],
+              )}
+              aria-hidden="true"
+            >
+              {isTeam ? <Users size={14} /> : currentExpert!.short}
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-[15px] font-bold text-ink">
+                {expertLabel(expertKey)}
+              </h1>
+              <p className="text-[9px] text-muted">
+                {isTeam
+                  ? '企画・設計・実装・検証・統合が順に検討します'
+                  : 'この専門 AI との会話だけを表示しています'}
+              </p>
             </div>
-            {!isTeam ? (
-              <div className="flex flex-wrap items-center gap-1">
-                {WORKSPACE_AGENTS.map((agent) => (
-                  <button
-                    key={agent.id}
-                    type="button"
-                    disabled={chat.isStreaming}
-                    aria-pressed={partner === agent.id}
-                    onClick={() => setPartner(agent.id)}
-                    className={cn(
-                      'inline-flex items-center gap-1 rounded-chip border px-2 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
-                      partner === agent.id
-                        ? 'border-blue bg-blue-soft text-blue-ink'
-                        : 'border-line bg-surface text-muted hover:bg-surface-2',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'size-1.5 rounded-full',
-                        WORKSPACE_AGENT_COLOR_CLASS[agent.id],
-                      )}
-                      aria-hidden="true"
-                    />
-                    {agent.name}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span className="text-[9px] text-muted">
-                企画・設計・実装・検証・統合が順に検討します
-              </span>
-            )}
             <span className="ml-auto inline-flex items-center gap-1 rounded-chip bg-teal-soft px-2 py-0.5 text-[9px] font-medium text-teal">
               RAG 常時 ON
             </span>
           </div>
+
+          <main
+            id="core-main"
+            tabIndex={-1}
+            className="flex min-h-0 flex-1 flex-col gap-4"
+          >
+            {messages.length === 0 && !chat.isStreaming ? (
+              <EmptyWorkspace expertKey={expertKey} />
+            ) : null}
+
+            {messages.map((message) =>
+              message.role === 'user' ? (
+                <UserBubble key={message.id} message={message} />
+              ) : (
+                <AnswerBlock
+                  key={message.id}
+                  message={message}
+                  projectId={context.project.id}
+                  onSave={(target) => void saveNote(target)}
+                  saving={savingId === message.id}
+                  saved={Boolean(saved[message.id])}
+                />
+              ),
+            )}
+
+            {chat.isStreaming ? (
+              <LiveAnswer
+                expertKey={expertKey}
+                agents={chat.agents}
+                content={chat.content}
+                citations={chat.citations}
+              />
+            ) : null}
+
+            <div ref={endRef} />
+          </main>
         </div>
-      </header>
-
-      <main
-        id="core-main"
-        tabIndex={-1}
-        className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6"
-      >
-        {messages.length === 0 && !chat.isStreaming ? <EmptyWorkspace /> : null}
-
-        {messages.map((message) =>
-          message.role === 'user' ? (
-            <UserBubble key={message.id} message={message} />
-          ) : (
-            <AnswerBlock
-              key={message.id}
-              message={message}
-              onSave={(target) => void saveNote(target)}
-              saving={savingId === message.id}
-              saved={Boolean(saved[message.id])}
-            />
-          ),
-        )}
-
-        {chat.isStreaming ? (
-          <LiveAnswer
-            partner={partner}
-            agents={chat.agents}
-            content={chat.content}
-            citations={chat.citations}
-          />
-        ) : null}
-
-        <div ref={endRef} />
-      </main>
+      </div>
 
       <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto w-full max-w-4xl px-4 py-3 sm:px-6">
+        <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6">
           {error ? (
             <div role="alert" className="mb-2 rounded-panel border border-rose/30 bg-rose-soft px-3 py-2 text-[11px] text-rose">
               {error}
@@ -690,7 +853,7 @@ export function CoreWorkspace({
               </button>
             ))}
             <span className="ml-auto text-[9px] text-muted">
-              {isTeam ? '5 体チーム' : `${currentExpert?.name ?? ''} AI`} · ⌘↵
+              {expertLabel(expertKey)} · ⌘↵
             </span>
           </div>
 

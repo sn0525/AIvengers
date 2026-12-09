@@ -7,7 +7,11 @@ import {
   getOrCreateConversation,
   listMessages,
 } from '@/lib/workspace/chat-repository';
-import { getWorkspaceContext } from '@/lib/workspace/repository';
+import {
+  getWorkspaceContext,
+  listWorkspaceProjects,
+} from '@/lib/workspace/repository';
+import type { WorkspaceConversationExpert } from '@/lib/workspace/chat-types';
 
 function EmptyProject() {
   return (
@@ -51,19 +55,50 @@ function EmptyProject() {
   );
 }
 
-export default async function Home() {
+const EXPERT_KEYS: readonly WorkspaceConversationExpert[] = [
+  'team',
+  'planner',
+  'architect',
+  'engineer',
+  'critic',
+  'integrator',
+];
+
+function parseExpertKey(value: string | undefined): WorkspaceConversationExpert {
+  return EXPERT_KEYS.includes(value as WorkspaceConversationExpert)
+    ? (value as WorkspaceConversationExpert)
+    : 'team';
+}
+
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<{ project?: string; expert?: string }>;
+}) {
   await connection();
-  const context = await getWorkspaceContext();
+  const params = await searchParams;
+  const projects = await listWorkspaceProjects();
+  if (projects.length === 0) return <EmptyProject />;
+
+  const selectedProject =
+    projects.find((project) => project.id === params.project) ?? projects[0];
+  const expertKey = parseExpertKey(params.expert);
+  const context = await getWorkspaceContext(selectedProject.id);
   if (!context) return <EmptyProject />;
 
-  const conversation = await getOrCreateConversation(context.project.id);
+  const conversation = await getOrCreateConversation(
+    context.project.id,
+    expertKey,
+  );
   if (!conversation) return <EmptyProject />;
 
   const initialMessages = await listMessages(conversation.id);
   return (
     <CoreWorkspace
+      projects={projects}
       context={context}
       conversation={conversation}
+      expertKey={expertKey}
       initialMessages={initialMessages}
     />
   );

@@ -100,16 +100,46 @@ function toIsoOrNull(value: Date | string | null): string | null {
 }
 
 /**
- * ワークスペースの初期表示に必要な文脈をまとめて返す。
- * ws_ テーブルの先頭プロジェクトが無い場合は null（API 側で 404 にする）。
+ * プロジェクトタブ用の一覧。資料や会話は含めない。
  */
-export async function getWorkspaceContext(): Promise<WorkspaceContext | null> {
-  const projectResult = await query<ProjectRow>(
+export async function listWorkspaceProjects(): Promise<
+  WorkspaceContextProject[]
+> {
+  const result = await query<ProjectRow>(
     `SELECT id, name, description, created_at, updated_at
        FROM ws_projects
-      ORDER BY created_at, id
-      LIMIT 1`,
+      ORDER BY created_at, id`,
   );
+  return result.rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  }));
+}
+
+/**
+ * ワークスペースの初期表示に必要な文脈をまとめて返す。
+ * projectId を省略した場合は先頭プロジェクト。
+ */
+export async function getWorkspaceContext(
+  projectId?: string,
+): Promise<WorkspaceContext | null> {
+  const projectResult = projectId
+    ? await query<ProjectRow>(
+        `SELECT id, name, description, created_at, updated_at
+           FROM ws_projects
+          WHERE id = $1
+          LIMIT 1`,
+        [projectId],
+      )
+    : await query<ProjectRow>(
+        `SELECT id, name, description, created_at, updated_at
+           FROM ws_projects
+          ORDER BY created_at, id
+          LIMIT 1`,
+      );
   const project = projectResult.rows[0];
   if (!project) {
     return null;
