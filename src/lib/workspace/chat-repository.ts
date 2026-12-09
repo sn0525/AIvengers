@@ -382,6 +382,51 @@ export async function getConversation(
   return row ? toConversation(row) : null;
 }
 
+export type ConversationReference = {
+  expertKey: WorkspaceConversationExpert;
+  messages: WorkspaceChatMessage[];
+};
+
+/**
+ * 指定した専門 AI / チームの通常会話から、参照用の直近メッセージを返す。
+ * 現在の会話と実験会話は除外する。
+ */
+export async function listConversationReferences(
+  projectId: string,
+  expertKeys: readonly WorkspaceConversationExpert[],
+  excludeConversationId: string,
+): Promise<ConversationReference[]> {
+  if (expertKeys.length === 0) return [];
+
+  const result = await query<{
+    id: string;
+    expert_key: WorkspaceConversationExpert;
+  }>(
+    `SELECT id, expert_key
+       FROM ws_conversations
+      WHERE project_id = $1
+        AND experiment_session_id IS NULL
+        AND expert_key = ANY($2::text[])
+        AND id <> $3
+      ORDER BY expert_key`,
+    [projectId, expertKeys, excludeConversationId],
+  );
+
+  const references: ConversationReference[] = [];
+  for (const row of result.rows) {
+    const messages = await listMessages(row.id);
+    if (messages.length === 0) continue;
+    references.push({
+      expertKey: row.expert_key,
+      messages: messages.slice(-6),
+    });
+  }
+  return references;
+}
+
+/**
+ * 会話のメッセージを、run / citation とあわせて返す。
+ */
 export async function listMessages(
   conversationId: string,
 ): Promise<WorkspaceChatMessage[]> {

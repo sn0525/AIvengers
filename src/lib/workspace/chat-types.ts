@@ -3,6 +3,8 @@ import type {
   WorkspaceCoverage,
 } from './rag-types';
 
+export type WorkspaceConversationMode = 'project' | 'free';
+
 export type WorkspaceConversationExpert =
   | 'team'
   | 'planner'

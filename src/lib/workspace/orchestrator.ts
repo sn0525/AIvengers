@@ -96,6 +96,7 @@ export type RunWorkspaceAgentsInput = {
   question: string;
   history: WorkspaceChatMessage[];
   sources?: readonly RagSource[];
+  references?: string;
   signal?: AbortSignal;
   onEvent?: (event: OrchestratorEvent) => void;
 };
@@ -190,6 +191,7 @@ function buildStageMessages(
   history: WorkspaceChatMessage[],
   results: WorkspaceAgentRunResult[],
   sources: readonly RagSource[],
+  referenceText: string,
 ): ChatMessage[] {
   const agent = getWorkspaceAgent(agentId);
   const priorIds = PRIOR_AGENTS[agentId];
@@ -217,7 +219,7 @@ function buildStageMessages(
   return [
     {
       role: 'system',
-      content: buildWorkspaceSystemPrompt(context, agent, sources),
+      content: buildWorkspaceSystemPrompt(context, agent, sources, referenceText),
     },
     ...historyMessages,
     { role: 'user', content: userContent },
@@ -229,6 +231,7 @@ export async function runWorkspaceAgents({
   question,
   history,
   sources = [],
+  references = '',
   signal,
   onEvent,
 }: RunWorkspaceAgentsInput): Promise<OrchestratorResult> {
@@ -275,6 +278,7 @@ export async function runWorkspaceAgents({
         history,
         results,
         sources,
+        references,
       );
       for await (const chunk of streamChatCompletion(messages, {
         thinking: true,

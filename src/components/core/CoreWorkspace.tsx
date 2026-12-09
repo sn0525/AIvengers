@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   Bookmark,
@@ -21,6 +22,7 @@ import type {
   WorkspaceChatMessage,
   WorkspaceConversation,
   WorkspaceConversationExpert,
+  WorkspaceConversationMode,
 } from '@/lib/workspace/chat-types';
 import type {
   WorkspaceContext,
@@ -112,18 +114,30 @@ function expertLabel(expertKey: WorkspaceConversationExpert): string {
 function workspaceHref(
   projectId: string,
   expertKey: WorkspaceConversationExpert,
+  mode: WorkspaceConversationMode,
+  referenceKeys: readonly WorkspaceConversationExpert[],
 ): string {
-  return `/?project=${encodeURIComponent(projectId)}&expert=${expertKey}`;
+  const params = new URLSearchParams({
+    project: projectId,
+    expert: expertKey,
+    mode,
+    ref: referenceKeys.length > 0 ? referenceKeys.join(',') : 'none',
+  });
+  return `/?${params.toString()}`;
 }
 
 function ProjectTabs({
   projects,
   projectId,
   expertKey,
+  mode,
+  referenceKeys,
 }: {
   projects: WorkspaceContextProject[];
   projectId: string;
   expertKey: WorkspaceConversationExpert;
+  mode: WorkspaceConversationMode;
+  referenceKeys: WorkspaceConversationExpert[];
 }) {
   return (
     <section aria-label="プロジェクト" className="rounded-card border border-line bg-surface p-2.5">
@@ -136,7 +150,7 @@ function ProjectTabs({
           return (
             <li key={project.id}>
               <Link
-                href={workspaceHref(project.id, expertKey)}
+                href={workspaceHref(project.id, expertKey, mode, referenceKeys)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'block truncate rounded-button px-2 py-1.5 text-[11px] font-medium',
@@ -158,9 +172,13 @@ function ProjectTabs({
 function ExpertTabs({
   projectId,
   expertKey,
+  mode,
+  referenceKeys,
 }: {
   projectId: string;
   expertKey: WorkspaceConversationExpert;
+  mode: WorkspaceConversationMode;
+  referenceKeys: WorkspaceConversationExpert[];
 }) {
   return (
     <section aria-label="相談相手" className="mt-3 rounded-card border border-line bg-surface p-2.5">
@@ -170,7 +188,7 @@ function ExpertTabs({
       <ul className="mt-1.5 space-y-0.5">
         <li>
           <Link
-            href={workspaceHref(projectId, 'team')}
+            href={workspaceHref(projectId, 'team', mode, referenceKeys)}
             aria-current={expertKey === 'team' ? 'page' : undefined}
             className={cn(
               'flex items-center gap-2 rounded-button px-2 py-1.5 text-[11px] font-medium',
@@ -188,7 +206,7 @@ function ExpertTabs({
           return (
             <li key={agent.id}>
               <Link
-                href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert)}
+                href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert, mode, referenceKeys)}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
                   'flex items-center gap-2 rounded-button px-2 py-1.5 text-[11px] font-medium',
@@ -220,10 +238,14 @@ function MobileTabs({
   projects,
   projectId,
   expertKey,
+  mode,
+  referenceKeys,
 }: {
   projects: WorkspaceContextProject[];
   projectId: string;
   expertKey: WorkspaceConversationExpert;
+  mode: WorkspaceConversationMode;
+  referenceKeys: WorkspaceConversationExpert[];
 }) {
   return (
     <div className="mb-3 space-y-2 lg:hidden">
@@ -231,7 +253,7 @@ function MobileTabs({
         {projects.map((project) => (
           <Link
             key={project.id}
-            href={workspaceHref(project.id, expertKey)}
+            href={workspaceHref(project.id, expertKey, mode, referenceKeys)}
             aria-current={project.id === projectId ? 'page' : undefined}
             className={cn(
               'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
@@ -246,7 +268,7 @@ function MobileTabs({
       </div>
       <div className="flex gap-1 overflow-x-auto pb-1">
         <Link
-          href={workspaceHref(projectId, 'team')}
+          href={workspaceHref(projectId, 'team', mode, referenceKeys)}
           className={cn(
             'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
             expertKey === 'team'
@@ -259,7 +281,7 @@ function MobileTabs({
         {WORKSPACE_AGENTS.map((agent) => (
           <Link
             key={agent.id}
-            href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert)}
+            href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert, mode, referenceKeys)}
             className={cn(
               'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
               expertKey === agent.id
@@ -272,6 +294,71 @@ function MobileTabs({
         ))}
       </div>
     </div>
+  );
+}
+
+function ReferenceSelector({
+  projectId,
+  expertKey,
+  mode,
+  referenceKeys,
+  disabled,
+}: {
+  projectId: string;
+  expertKey: WorkspaceConversationExpert;
+  mode: WorkspaceConversationMode;
+  referenceKeys: WorkspaceConversationExpert[];
+  disabled: boolean;
+}) {
+  const router = useRouter();
+  const options = [
+    { key: 'team' as const, label: '5 体チーム' },
+    ...WORKSPACE_AGENTS.map((agent) => ({
+      key: agent.id as WorkspaceConversationExpert,
+      label: `${agent.name} AI`,
+    })),
+  ].filter((option) => option.key !== expertKey);
+
+  const toggle = (key: WorkspaceConversationExpert) => {
+    const next = referenceKeys.includes(key)
+      ? referenceKeys.filter((item) => item !== key)
+      : [...referenceKeys, key];
+    router.push(workspaceHref(projectId, expertKey, mode, next));
+  };
+
+  return (
+    <details className="relative">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-chip border border-line bg-surface px-2 py-1 text-[10px] font-medium text-ink-2 hover:bg-surface-2">
+        参照する会話
+        <span className="rounded bg-surface-2 px-1 font-mono text-[9px] text-muted">
+          {referenceKeys.length}
+        </span>
+      </summary>
+      <div className="absolute right-0 z-30 mt-1 w-56 rounded-panel border border-line bg-surface p-2 shadow-pop">
+        <p className="px-1 text-[9px] leading-[1.6] text-muted">
+          他の専門 AI の発言を参考にします。現在の会話は含みません。
+        </p>
+        <ul className="mt-1.5 space-y-0.5">
+          {options.map((option) => (
+            <li key={option.key}>
+              <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[10px] text-ink-2 hover:bg-surface-2">
+                <input
+                  type="checkbox"
+                  checked={referenceKeys.includes(option.key)}
+                  disabled={disabled}
+                  onChange={() => toggle(option.key)}
+                  className="size-3 accent-blue"
+                />
+                {option.label}
+              </label>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-1 border-t border-line px-1 pt-1 text-[9px] text-muted">
+          会話を切り替えると参照設定も保持されます。
+        </p>
+      </div>
+    </details>
   );
 }
 
@@ -569,12 +656,16 @@ export function CoreWorkspace({
   context,
   conversation,
   expertKey,
+  mode,
+  referenceKeys,
   initialMessages,
 }: {
   projects: WorkspaceContextProject[];
   context: WorkspaceContext;
   conversation: WorkspaceConversation;
   expertKey: WorkspaceConversationExpert;
+  mode: WorkspaceConversationMode;
+  referenceKeys: WorkspaceConversationExpert[];
   initialMessages: WorkspaceChatMessage[];
 }) {
   const [messages, setMessages] = useState<CoreMessage[]>(() =>
@@ -626,7 +717,8 @@ export function CoreWorkspace({
     projectId: context.project.id,
     expertId: expertKey === 'team' ? 'architect' : expertKey,
     mode: expertKey === 'team' ? 'multi' : 'single',
-    useRag: true,
+    useRag: mode === 'project',
+    referenceExpertKeys: referenceKeys,
     onFinish: handleFinish,
   });
 
@@ -722,6 +814,32 @@ export function CoreWorkspace({
               {context.steps.find((step) => step.status === 'active')?.name ?? '要件定義'}
             </p>
           </div>
+          <div className="flex items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5">
+            <Link
+              href={workspaceHref(context.project.id, expertKey, 'project', referenceKeys)}
+              aria-current={mode === 'project' ? 'page' : undefined}
+              className={cn(
+                'rounded-button px-2 py-1 text-[10px] font-medium',
+                mode === 'project'
+                  ? 'bg-surface text-blue-ink shadow-card'
+                  : 'text-muted',
+              )}
+            >
+              設計
+            </Link>
+            <Link
+              href={workspaceHref(context.project.id, expertKey, 'free', referenceKeys)}
+              aria-current={mode === 'free' ? 'page' : undefined}
+              className={cn(
+                'rounded-button px-2 py-1 text-[10px] font-medium',
+                mode === 'free'
+                  ? 'bg-surface text-amber shadow-card'
+                  : 'text-muted',
+              )}
+            >
+              探索
+            </Link>
+          </div>
           <Link
             href={notesHref}
             className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
@@ -738,8 +856,15 @@ export function CoreWorkspace({
             projects={projects}
             projectId={context.project.id}
             expertKey={expertKey}
+            mode={mode}
+            referenceKeys={referenceKeys}
           />
-          <ExpertTabs projectId={context.project.id} expertKey={expertKey} />
+          <ExpertTabs
+            projectId={context.project.id}
+            expertKey={expertKey}
+            mode={mode}
+            referenceKeys={referenceKeys}
+          />
         </aside>
 
         <div className="min-w-0 flex-1">
@@ -747,6 +872,8 @@ export function CoreWorkspace({
             projects={projects}
             projectId={context.project.id}
             expertKey={expertKey}
+            mode={mode}
+            referenceKeys={referenceKeys}
           />
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -771,9 +898,23 @@ export function CoreWorkspace({
                   : 'この専門 AI との会話だけを表示しています'}
               </p>
             </div>
-            <span className="ml-auto inline-flex items-center gap-1 rounded-chip bg-teal-soft px-2 py-0.5 text-[9px] font-medium text-teal">
-              RAG 常時 ON
+            <span
+              className={cn(
+                'ml-auto inline-flex items-center gap-1 rounded-chip px-2 py-0.5 text-[9px] font-medium',
+                mode === 'project'
+                  ? 'bg-teal-soft text-teal'
+                  : 'bg-amber-soft text-amber',
+              )}
+            >
+              {mode === 'project' ? '資料参照' : '資料なし・自由'}
             </span>
+            <ReferenceSelector
+              projectId={context.project.id}
+              expertKey={expertKey}
+              mode={mode}
+              referenceKeys={referenceKeys}
+              disabled={chat.isStreaming}
+            />
           </div>
 
           <main

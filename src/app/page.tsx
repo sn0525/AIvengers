@@ -11,7 +11,10 @@ import {
   getWorkspaceContext,
   listWorkspaceProjects,
 } from '@/lib/workspace/repository';
-import type { WorkspaceConversationExpert } from '@/lib/workspace/chat-types';
+import type {
+  WorkspaceConversationExpert,
+  WorkspaceConversationMode,
+} from '@/lib/workspace/chat-types';
 
 function EmptyProject() {
   return (
@@ -70,10 +73,42 @@ function parseExpertKey(value: string | undefined): WorkspaceConversationExpert 
     : 'team';
 }
 
+const REFERENCE_KEYS: readonly WorkspaceConversationExpert[] = [
+  'team',
+  'planner',
+  'architect',
+  'engineer',
+  'critic',
+  'integrator',
+];
+
+function parseReferenceKeys(
+  value: string | undefined,
+  currentExpert: WorkspaceConversationExpert,
+): WorkspaceConversationExpert[] {
+  if (value === 'none') return [];
+  const keys =
+    value === undefined || value === '' ? [] : value.split(',');
+  return Array.from(
+    new Set(
+      keys.filter(
+        (key): key is WorkspaceConversationExpert =>
+          REFERENCE_KEYS.includes(key as WorkspaceConversationExpert) &&
+          key !== currentExpert,
+      ),
+    ),
+  );
+}
+
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ project?: string; expert?: string }>;
+  searchParams: Promise<{
+    project?: string;
+    expert?: string;
+    mode?: string;
+    ref?: string;
+  }>;
 }) {
   await connection();
   const params = await searchParams;
@@ -83,6 +118,9 @@ export default async function Home({
   const selectedProject =
     projects.find((project) => project.id === params.project) ?? projects[0];
   const expertKey = parseExpertKey(params.expert);
+  const mode: WorkspaceConversationMode =
+    params.mode === 'free' ? 'free' : 'project';
+  const referenceKeys = parseReferenceKeys(params.ref, expertKey);
   const context = await getWorkspaceContext(selectedProject.id);
   if (!context) return <EmptyProject />;
 
@@ -99,6 +137,8 @@ export default async function Home({
       context={context}
       conversation={conversation}
       expertKey={expertKey}
+      mode={mode}
+      referenceKeys={referenceKeys}
       initialMessages={initialMessages}
     />
   );

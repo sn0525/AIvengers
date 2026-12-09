@@ -67,6 +67,7 @@ type UseChatStreamOptions = {
   expertId: string;
   mode: ChatRunMode;
   useRag: boolean;
+  referenceExpertKeys?: string[];
   experimentSessionId?: string | null;
   onFinish?: (result: ChatFinishResult) => void;
 };
@@ -88,6 +89,7 @@ export function useChatStream({
   expertId,
   mode: requestedMode,
   useRag: requestedUseRag,
+  referenceExpertKeys,
   experimentSessionId,
   onFinish,
 }: UseChatStreamOptions) {
@@ -388,6 +390,7 @@ export function useChatStream({
             expertId,
             mode: requestMode,
             useRag: requestUseRag,
+            referenceExpertKeys: referenceExpertKeys ?? [],
             experimentSessionId: experimentSessionId ?? null,
             retry: options.retry ?? false,
           }),
@@ -467,7 +470,7 @@ export function useChatStream({
         }
       }
     },
-    [conversationId, expertId, projectId, experimentSessionId],
+    [conversationId, expertId, projectId, experimentSessionId, referenceExpertKeys],
   );
 
   const send = useCallback(

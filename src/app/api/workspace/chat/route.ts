@@ -18,6 +18,7 @@ import {
   getLastUserMessage,
   getOrCreateConversation,
   listCitationsForMessage,
+  listConversationReferences,
   listMessages,
   updateConversationTitleIfDefault,
   type WorkspaceConversation,
@@ -63,9 +64,59 @@ const requestSchema = z.object({
   expertId: z.enum(WORKSPACE_AGENT_IDS),
   mode: z.enum(['single', 'multi']).default('single'),
   useRag: z.boolean().default(false),
+  referenceExpertKeys: z
+    .array(
+      z.enum([
+        'team',
+        'planner',
+        'architect',
+        'engineer',
+        'critic',
+        'integrator',
+      ]),
+    )
+    .max(5)
+    .optional(),
   experimentSessionId: z.string().uuid().nullable().optional(),
   retry: z.boolean().optional(),
 });
+
+const REFERENCE_MAX_TOTAL = 6000;
+const REFERENCE_MAX_MESSAGE = 700;
+
+function truncateReference(text: string, max = REFERENCE_MAX_MESSAGE): string {
+  const trimmed = text.trim();
+  if (trimmed.length <= max) return trimmed;
+  return `${trimmed.slice(0, max - 1)}…`;
+}
+
+function formatReferenceContext(
+  references: Awaited<ReturnType<typeof listConversationReferences>>,
+): string {
+  const sections: string[] = [];
+  let total = 0;
+  for (const reference of references) {
+    const label =
+      reference.expertKey === 'team'
+        ? '5体チーム'
+        : `${getWorkspaceAgent(reference.expertKey).name} AI`;
+    const lines = [`### ${label}`];
+    for (const message of reference.messages) {
+      if (message.role !== 'user' && message.role !== 'assistant') continue;
+      const content = truncateReference(message.content);
+      if (!content) continue;
+      lines.push(
+        `${message.role === 'user' ? 'ユーザー' : 'AI'}: ${content}`,
+      );
+    }
+    if (lines.length === 1) continue;
+    const text = lines.join('\n');
+    if (total + text.length > REFERENCE_MAX_TOTAL) break;
+    sections.push(text);
+    total += text.length;
+  }
+  return sections.join('\n\n');
+}
 
 function jsonError(status: number, code: string, message: string) {
   return NextResponse.json({ error: { code, message } }, { status });
@@ -261,7 +312,26 @@ export async function POST(request: Request) {
     }
   }
 
-  const systemPrompt = buildWorkspaceSystemPrompt(context, agent, sources);
+  let referenceText = '';
+  if (input.referenceExpertKeys && input.referenceExpertKeys.length > 0) {
+    try {
+      const references = await listConversationReferences(
+        context.project.id,
+        input.referenceExpertKeys,
+        conversation.id,
+      );
+      referenceText = formatReferenceContext(references);
+    } catch (error) {
+      console.error('workspace chat: references failed', error);
+    }
+  }
+
+  const systemPrompt = buildWorkspaceSystemPrompt(
+    context,
+    agent,
+    sources,
+    referenceText,
+  );
   const chatMessages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
     ...toChatMessages(history),
@@ -337,6 +407,7 @@ export async function POST(request: Request) {
             question: input.message,
             history,
             sources,
+            references: referenceText,
             signal: upstream.signal,
             onEvent: (event) => {
               if (event.type === 'agent') {
