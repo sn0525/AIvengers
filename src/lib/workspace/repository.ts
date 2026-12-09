@@ -1,6 +1,6 @@
 import 'server-only';
 import type { QueryResultRow } from 'pg';
-import { query } from '@/lib/db';
+import { query, withTransaction } from '@/lib/db';
 
 export type WorkspaceContextProject = {
   id: string;
@@ -117,6 +117,51 @@ export async function listWorkspaceProjects(): Promise<
     createdAt: toIso(row.created_at),
     updatedAt: toIso(row.updated_at),
   }));
+}
+
+/**
+ * 新しいプロジェクトと 5 工程を作成する。
+ * 最初の工程だけ active にし、残りは todo にする。
+ */
+export async function createWorkspaceProject(input: {
+  name: string;
+  description: string;
+}): Promise<WorkspaceContextProject> {
+  return withTransaction(async (client) => {
+    const projectResult = await client.query<ProjectRow>(
+      `INSERT INTO ws_projects (name, description)
+       VALUES ($1, $2)
+       RETURNING id, name, description, created_at, updated_at`,
+      [input.name, input.description],
+    );
+    const project = projectResult.rows[0];
+    if (!project) throw new Error('プロジェクトの作成に失敗しました');
+
+    const steps = [
+      { ordinal: 1, name: '背景整理', status: 'active' },
+      { ordinal: 2, name: '要件定義', status: 'todo' },
+      { ordinal: 3, name: '設計レビュー', status: 'todo' },
+      { ordinal: 4, name: '実装・検証', status: 'todo' },
+      { ordinal: 5, name: '評価', status: 'todo' },
+    ] as const;
+
+    for (const step of steps) {
+      await client.query(
+        `INSERT INTO ws_steps
+           (project_id, ordinal, name, status, started_at)
+         VALUES ($1, $2, $3, $4, CASE WHEN $4 = 'active' THEN now() ELSE NULL END)`,
+        [project.id, step.ordinal, step.name, step.status],
+      );
+    }
+
+    return {
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      createdAt: toIso(project.created_at),
+      updatedAt: toIso(project.updated_at),
+    };
+  });
 }
 
 /**

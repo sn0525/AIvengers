@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 import Link from 'next/link';
-import { ArrowRight, LayoutGrid } from 'lucide-react';
+import { ArrowRight, LayoutGrid, Plus } from 'lucide-react';
 import { AppShell } from '@/components/app/AppShell';
 import {
   getWorkspaceContext,
@@ -55,6 +55,11 @@ export default async function ProjectsPage() {
     });
   }
 
+  cards.sort(
+    (left, right) =>
+      new Date(right.updatedAt).getTime() - new Date(left.updatedAt).getTime(),
+  );
+
   return (
     <AppShell
       projects={projects}
@@ -74,6 +79,13 @@ export default async function ProjectsPage() {
               AI 共同開発チームとのプロジェクト一覧です。
             </p>
           </div>
+          <Link
+            href="/projects/new"
+            className="inline-flex items-center gap-1.5 rounded-button bg-blue px-3 py-2 text-[10px] font-medium text-surface hover:bg-blue-ink"
+          >
+            <Plus size={13} aria-hidden="true" />
+            新規プロジェクト作成
+          </Link>
         </div>
 
         {cards.length === 0 ? (
