@@ -134,7 +134,7 @@ export default async function ProjectsPage() {
                       最終更新 {formatDate(card.updatedAt)}
                     </span>
                     <Link
-                      href={`/projects/${encodeURIComponent(card.id)}?expert=team&mode=project&ref=none`}
+                      href={`/projects/${encodeURIComponent(card.id)}?expert=team&mode=free&ref=none`}
                       className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-ink hover:underline"
                     >
                       開発室に入る

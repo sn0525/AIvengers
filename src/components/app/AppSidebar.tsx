@@ -21,7 +21,7 @@ export function AppSidebar({
 }) {
   const first = projects[0];
   const projectHref = (projectId: string, expert = 'team') =>
-    `/projects/${encodeURIComponent(projectId)}?expert=${expert}&mode=project&ref=none`;
+    `/projects/${encodeURIComponent(projectId)}?expert=${expert}&mode=free&ref=none`;
 
   const mainItems = [
     {
