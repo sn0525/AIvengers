@@ -2,7 +2,10 @@ import { connection } from 'next/server';
 import { ArtifactsWorkspace } from '@/components/workspace/ArtifactsWorkspace';
 import { SkipLink } from '@/components/workspace/SkipLink';
 import { WorkspacePageHeader } from '@/components/workspace/WorkspacePageHeader';
-import type { TaskSource } from '@/components/workspace/TaskWorkspace';
+import type {
+  SavedTicket,
+  TaskSource,
+} from '@/components/workspace/TaskWorkspace';
 import { listArtifacts } from '@/lib/workspace/artifacts-repository';
 import type { WorkspaceArtifact } from '@/lib/workspace/artifacts-repository';
 import {
@@ -15,6 +18,7 @@ import {
   listMessages,
 } from '@/lib/workspace/chat-repository';
 import { getWorkspaceContext } from '@/lib/workspace/repository';
+import { listTickets } from '@/lib/workspace/tickets-repository';
 
 export const metadata = {
   title: '成果物・決定事項 | AIvengers',
@@ -39,16 +43,30 @@ export default async function ArtifactsPage({
   let decisions: WorkspaceDecisionRecord[] = [];
   let nextCode = 'D-01';
   let taskSources: TaskSource[] = [];
+  let initialTickets: SavedTicket[] = [];
 
   if (context) {
-    const [artifactRows, decisionRows, code] = await Promise.all([
+    const [artifactRows, decisionRows, code, ticketRows] = await Promise.all([
       listArtifacts(context.project.id),
       listDecisions(context.project.id),
       getNextDecisionCode(context.project.id),
+      listTickets(context.project.id),
     ]);
     artifacts = artifactRows;
     decisions = decisionRows;
     nextCode = code;
+    initialTickets = ticketRows.map((ticket) => ({
+      id: ticket.id,
+      sourceMessageId: ticket.sourceMessageId,
+      ordinal: ticket.ordinal,
+      title: ticket.title,
+      purpose: ticket.purpose,
+      tasks: ticket.tasks,
+      done_when: ticket.done_when,
+      priority: ticket.priority,
+      estimate_hours: ticket.estimate_hours,
+      createdAt: ticket.createdAt,
+    }));
 
     const conversation = await getOrCreateConversation(context.project.id);
     const messages = await listMessages(conversation.id);
@@ -77,6 +95,7 @@ export default async function ArtifactsPage({
           initialDecisions={decisions}
           initialNextCode={nextCode}
           taskSources={taskSources}
+          initialTickets={initialTickets}
           initialTab={parseTab(params.tab)}
           initialMessageId={params.messageId}
         />

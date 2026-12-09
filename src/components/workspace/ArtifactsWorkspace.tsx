@@ -8,7 +8,11 @@ import { cn } from '@/lib/utils/cn';
 import { nextTabIndex } from '@/lib/utils/tabs';
 import { ArtifactPanel } from './ArtifactPanel';
 import { DecisionPanel } from './DecisionPanel';
-import { TaskWorkspace, type TaskSource } from './TaskWorkspace';
+import {
+  TaskWorkspace,
+  type SavedTicket,
+  type TaskSource,
+} from './TaskWorkspace';
 
 type ArtifactTab = 'artifacts' | 'decisions' | 'tasks';
 
@@ -23,6 +27,7 @@ export function ArtifactsWorkspace({
   initialDecisions,
   initialNextCode,
   taskSources,
+  initialTickets,
   initialTab,
   initialMessageId,
 }: {
@@ -30,6 +35,7 @@ export function ArtifactsWorkspace({
   initialDecisions: WorkspaceDecisionRecord[];
   initialNextCode: string;
   taskSources: TaskSource[];
+  initialTickets: SavedTicket[];
   initialTab: ArtifactTab;
   initialMessageId?: string;
 }) {
@@ -117,6 +123,7 @@ export function ArtifactsWorkspace({
         {tab === 'tasks' ? (
           <TaskWorkspace
             sources={taskSources}
+            initialTickets={initialTickets}
             initialMessageId={initialMessageId}
           />
         ) : null}

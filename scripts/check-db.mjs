@@ -48,6 +48,7 @@ try {
     "ws_citations",
     "ws_artifacts",
     "ws_decisions",
+    "ws_tickets",
     "ws_participants",
     "ws_experiment_sessions",
     "ws_experiment_events",
@@ -62,16 +63,22 @@ try {
 
   // マイグレーション（0012 以降）。将来の追加で壊れないよう下限で確認する。
   const migrations = await one("SELECT count(*)::int AS n FROM schema_migrations");
-  if (migrations.n < 12) {
-    throw new Error(`migrations: expected >= 12, got ${migrations.n}`);
+  if (migrations.n < 13) {
+    throw new Error(`migrations: expected >= 13, got ${migrations.n}`);
   }
-  console.log(`OK migrations: ${migrations.n} (>= 12)`);
+  console.log(`OK migrations: ${migrations.n} (>= 13)`);
 
   const migration12 = await one(
     "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
     ["0012_workspace_core.sql"],
   );
   expect("0012 workspace core", migration12.n, 1);
+
+  const migration13 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0013_workspace_tickets.sql"],
+  );
+  expect("0013 workspace tickets", migration13.n, 1);
 
   // seed の主要データ
   const user = await one(

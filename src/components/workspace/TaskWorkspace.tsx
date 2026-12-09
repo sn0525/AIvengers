@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Download, Loader2, Wand2 } from 'lucide-react';
+import { Download, Loader2, Save, Wand2 } from 'lucide-react';
 import {
   TaskBreakdownSchema,
   ticketsToCsv,
@@ -13,6 +13,13 @@ import { copyText } from '@/lib/utils/clipboard';
 export type TaskSource = {
   id: string;
   expertId: string | null;
+  createdAt: string;
+};
+
+export type SavedTicket = TaskTicket & {
+  id: string;
+  sourceMessageId: string | null;
+  ordinal: number;
   createdAt: string;
 };
 
@@ -44,18 +51,29 @@ function updateAt<T>(items: T[], index: number, value: T): T[] {
 
 export function TaskWorkspace({
   sources,
+  initialTickets,
   initialMessageId,
 }: {
   sources: TaskSource[];
+  initialTickets: SavedTicket[];
   initialMessageId?: string;
 }) {
+  const initialSourceId = initialTickets[0]?.sourceMessageId ?? null;
   const initialSelected =
     initialMessageId && sources.some((source) => source.id === initialMessageId)
       ? initialMessageId
-      : (sources[0]?.id ?? '');
+      : initialSourceId &&
+          sources.some((source) => source.id === initialSourceId)
+        ? initialSourceId
+        : (sources[0]?.id ?? '');
   const [selectedId, setSelectedId] = useState(initialSelected);
-  const [tickets, setTickets] = useState<TaskTicket[]>([]);
+  const [tickets, setTickets] = useState<TaskTicket[]>(initialTickets);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [savedAt, setSavedAt] = useState<string | null>(
+    initialTickets[0]?.createdAt ?? null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -63,6 +81,56 @@ export function TaskWorkspace({
     setTickets((current) =>
       updateAt(current, index, { ...current[index], ...patch }),
     );
+    setDirty(true);
+    setNotice(null);
+  };
+
+  const persistTickets = async (
+    nextTickets: TaskTicket[],
+    sourceMessageId: string | null,
+  ): Promise<boolean> => {
+    const parsed = TaskBreakdownSchema.safeParse({ tickets: nextTickets });
+    if (!parsed.success) {
+      setError('タイトル・目的・作業・完了条件・見積を確認してください');
+      return false;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/workspace/tickets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceMessageId,
+          tickets: parsed.data.tickets,
+        }),
+      });
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        setError(readErrorMessage(payload, 'チケットを保存できませんでした'));
+        return false;
+      }
+      const rawTickets =
+        typeof payload === 'object' && payload !== null
+          ? (payload as { tickets?: unknown }).tickets
+          : null;
+      const saved = TaskBreakdownSchema.safeParse({ tickets: rawTickets });
+      if (saved.success) setTickets(saved.data.tickets);
+      setDirty(false);
+      setSavedAt(new Date().toISOString());
+      setNotice('チケットを DB に保存しました');
+      return true;
+    } catch {
+      setError('チケットを保存できませんでした');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (tickets.length === 0) return;
+    await persistTickets(tickets, selectedId || null);
   };
 
   const handleGenerate = async () => {
@@ -94,7 +162,9 @@ export function TaskWorkspace({
         return;
       }
       setTickets(parsed.data.tickets);
-      setNotice('タスク案を生成しました。必要に応じて編集してください。');
+      setDirty(true);
+      setNotice('タスク案を生成しました。');
+      await persistTickets(parsed.data.tickets, selectedId || null);
     } catch {
       setError('タスク案を生成できませんでした');
     } finally {
@@ -234,6 +304,26 @@ export function TaskWorkspace({
             <span className="text-[10px] text-muted">
               {tickets.length} 件のチケット
             </span>
+            <span className="text-[9px] text-muted">
+              {dirty
+                ? '未保存の変更あり'
+                : savedAt
+                  ? `保存済み ${DATE_FORMATTER.format(new Date(savedAt))}`
+                  : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={saving || !dirty}
+              className="inline-flex items-center gap-1 rounded-button bg-teal px-2.5 py-1.5 text-[10px] font-medium text-surface hover:bg-teal/90 disabled:cursor-not-allowed disabled:bg-line-2 disabled:text-faint"
+            >
+              {saving ? (
+                <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Save size={11} aria-hidden="true" />
+              )}
+              {saving ? '保存中…' : '保存'}
+            </button>
             <button
               type="button"
               onClick={() => void handleCopyMarkdown()}
