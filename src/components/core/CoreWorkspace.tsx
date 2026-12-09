@@ -10,6 +10,7 @@ import {
   Loader2,
   Plus,
   Send,
+  Settings,
   Square,
   Users,
   History,
@@ -951,6 +952,14 @@ export function CoreWorkspace({
           >
             <Bookmark size={12} aria-hidden="true" />
             設計メモ
+          </Link>
+          <Link
+            href={`/projects/${encodeURIComponent(context.project.id)}/settings`}
+            aria-label="プロジェクト設定"
+            title="プロジェクト設定"
+            className="inline-flex size-7 items-center justify-center rounded-button border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink-2"
+          >
+            <Settings size={13} aria-hidden="true" />
           </Link>
         </div>
       </header>

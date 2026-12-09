@@ -119,6 +119,40 @@ export async function listWorkspaceProjects(): Promise<
   }));
 }
 
+function toProject(row: ProjectRow): WorkspaceContextProject {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    createdAt: toIso(row.created_at),
+    updatedAt: toIso(row.updated_at),
+  };
+}
+
+export async function updateWorkspaceProject(
+  projectId: string,
+  input: { name: string; description: string },
+): Promise<WorkspaceContextProject | null> {
+  const result = await query<ProjectRow>(
+    `UPDATE ws_projects
+        SET name = $2, description = $3
+      WHERE id = $1
+      RETURNING id, name, description, created_at, updated_at`,
+    [projectId, input.name, input.description],
+  );
+  const row = result.rows[0];
+  return row ? toProject(row) : null;
+}
+
+export async function deleteWorkspaceProject(
+  projectId: string,
+): Promise<boolean> {
+  const result = await query(`DELETE FROM ws_projects WHERE id = $1`, [
+    projectId,
+  ]);
+  return (result.rowCount ?? 0) > 0;
+}
+
 /**
  * 新しいプロジェクトと 5 工程を作成する。
  * 最初の工程だけ active にし、残りは todo にする。

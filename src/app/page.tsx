@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 import Link from 'next/link';
-import { ArrowRight, LayoutGrid, Plus } from 'lucide-react';
+import { ArrowRight, LayoutGrid, Plus, Settings } from 'lucide-react';
 import { AppShell } from '@/components/app/AppShell';
 import {
   getWorkspaceContext,
@@ -145,13 +145,22 @@ export default async function ProjectsPage() {
                     <span className="text-[8.5px] text-muted">
                       最終更新 {formatDate(card.updatedAt)}
                     </span>
-                    <Link
-                      href={`/projects/${encodeURIComponent(card.id)}?expert=team&mode=free&ref=none`}
-                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-ink hover:underline"
-                    >
-                      開発室に入る
-                      <ArrowRight size={11} aria-hidden="true" />
-                    </Link>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/projects/${encodeURIComponent(card.id)}/settings`}
+                        aria-label={`${card.name} の設定`}
+                        className="inline-flex size-6 items-center justify-center rounded-button border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink-2"
+                      >
+                        <Settings size={11} aria-hidden="true" />
+                      </Link>
+                      <Link
+                        href={`/projects/${encodeURIComponent(card.id)}?expert=team&mode=free&ref=none`}
+                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-ink hover:underline"
+                      >
+                        開発室に入る
+                        <ArrowRight size={11} aria-hidden="true" />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               </article>
