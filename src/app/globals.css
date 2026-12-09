@@ -2,10 +2,10 @@
 
 @theme {
   /* 背景 */
-  --color-paper: #f2efe8;
-  --color-rail: #faf8f3;
-  --color-surface: #fffefb;
-  --color-surface-2: #f7f4ed;
+  --color-paper: #f6f6fb;
+  --color-rail: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-2: #f7f7fc;
 
   /* 文字 */
   --color-ink: #17181c;
@@ -14,13 +14,13 @@
   --color-faint: #9b9ea5; /* 装飾・ラベルのみ。本文に使わない */
 
   /* 線 */
-  --color-line: #e6e1d6;
-  --color-line-2: #ded8cb;
+  --color-line: #e6e7ef;
+  --color-line-2: #d9dbe8;
 
   /* アクセント */
-  --color-blue: #2f5bff;
-  --color-blue-ink: #1e3fcc;
-  --color-blue-soft: #edf1ff;
+  --color-blue: #4f46e5;
+  --color-blue-ink: #3730a3;
+  --color-blue-soft: #eef0ff;
   --color-teal: #0e7c66;
   --color-teal-soft: #e8f5f1;
   --color-amber: #b45309;

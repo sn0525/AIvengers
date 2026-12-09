@@ -124,7 +124,7 @@ function workspaceHref(
     mode,
     ref: referenceKeys.length > 0 ? referenceKeys.join(',') : 'none',
   });
-  return `/?${params.toString()}`;
+  return `/projects/${encodeURIComponent(projectId)}?${params.toString()}`;
 }
 
 function ProjectTabs({
@@ -381,7 +381,7 @@ function EmptyWorkspace({ expertKey }: { expertKey: WorkspaceConversationExpert 
       </h1>
       <p className="mt-2 max-w-md text-[12.5px] leading-[1.9] text-muted">
         {isTeam
-          ? '企画・設計・実装・検証の観点からレビューし、統合 AI が 1 つの答えにまとめます。'
+          ? 'PM・SE・UI/UX・DB・QA の観点からレビューし、PM が 1 つの答えにまとめます。'
           : `${agent?.name} AI が、このプロジェクトの資料を根拠に回答します。`}
       </p>
       <p className="mt-3 text-[10px] text-muted">
@@ -851,7 +851,7 @@ export function CoreWorkspace({
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 gap-5 px-4 py-4 sm:px-6">
+      <div className="mx-auto flex w-full max-w-7xl flex-1 gap-5 px-4 py-4 sm:px-6">
         <aside className="hidden w-48 shrink-0 self-start lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
           <ProjectTabs
             projects={projects}
@@ -895,7 +895,7 @@ export function CoreWorkspace({
               </h1>
               <p className="text-[9px] text-muted">
                 {isTeam
-                  ? '企画・設計・実装・検証・統合が順に検討します'
+                  ? 'PM・SE・UI/UX・DB・QA が順に検討します'
                   : 'この専門 AI との会話だけを表示しています'}
               </p>
             </div>
@@ -954,10 +954,76 @@ export function CoreWorkspace({
             <div ref={endRef} />
           </main>
         </div>
+
+        <aside className="hidden w-64 shrink-0 self-start xl:sticky xl:top-[72px] xl:block xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto">
+          <section className="rounded-card border border-line bg-surface p-4">
+            <h2 className="text-[10px] font-bold text-ink">現在の進行ステータス</h2>
+            <dl className="mt-3 space-y-2.5 text-[10px]">
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">現在工程</dt>
+                <dd className="font-medium text-blue-ink">
+                  {context.steps.find((step) => step.status === 'active')?.name ?? '未設定'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">担当 AI</dt>
+                <dd className="font-medium text-blue-ink">{expertLabel(expertKey)}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">参照モード</dt>
+                <dd className="font-medium text-ink-2">
+                  {mode === 'project' ? '資料参照' : '自由'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <dt className="text-muted">参照資料</dt>
+                <dd className="font-medium text-ink-2">{context.documents.length} 件</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="mt-3 rounded-card border border-line bg-surface p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-[10px] font-bold text-ink">成果物</h2>
+              <Link href="/artifacts" className="text-[9px] font-medium text-blue-ink hover:underline">
+                一覧表示
+              </Link>
+            </div>
+            <ul className="mt-2 space-y-1.5 text-[10px]">
+              <li>
+                <Link
+                  href={notesHref}
+                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                >
+                  設計メモ
+                  <span className="text-[9px] text-muted">開く →</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/artifacts?tab=decisions"
+                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                >
+                  決定事項
+                  <span className="text-[9px] text-muted">{context.decisions.length} 件</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/artifacts?tab=tasks"
+                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                >
+                  タスク
+                  <span className="text-[9px] text-muted">開く →</span>
+                </Link>
+              </li>
+            </ul>
+          </section>
+        </aside>
       </div>
 
       <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
-        <div className="mx-auto w-full max-w-6xl px-4 py-3 sm:px-6">
+        <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-6">
           {error ? (
             <div role="alert" className="mb-2 rounded-panel border border-rose/30 bg-rose-soft px-3 py-2 text-[11px] text-rose">
               {error}

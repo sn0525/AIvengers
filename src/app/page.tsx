@@ -1,146 +1,159 @@
 import { connection } from 'next/server';
 import Link from 'next/link';
-import { Users } from 'lucide-react';
-import { CoreWorkspace } from '@/components/core/CoreWorkspace';
-import { SkipLink } from '@/components/workspace/SkipLink';
-import {
-  getOrCreateConversation,
-  listMessages,
-} from '@/lib/workspace/chat-repository';
+import { ArrowRight, LayoutGrid, Plus } from 'lucide-react';
+import { AppShell } from '@/components/app/AppShell';
 import {
   getWorkspaceContext,
   listWorkspaceProjects,
 } from '@/lib/workspace/repository';
-import type {
-  WorkspaceConversationExpert,
-  WorkspaceConversationMode,
-} from '@/lib/workspace/chat-types';
 
-function EmptyProject() {
-  return (
-    <div className="flex min-h-dvh flex-col bg-paper text-ink">
-      <SkipLink href="#empty-main" />
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-3 sm:px-6">
-          <span className="flex size-8 items-center justify-center rounded-button bg-blue text-surface">
-            <Users size={16} aria-hidden="true" />
-          </span>
-          <span className="text-[15px] font-bold tracking-tight">AIvengers</span>
-        </div>
-      </header>
-      <main
-        id="empty-main"
-        tabIndex={-1}
-        className="mx-auto flex w-full max-w-xl flex-1 items-center px-4 py-12"
-      >
-        <div className="w-full rounded-card border border-line bg-surface p-6 text-center shadow-card">
-          <h1 className="text-[20px] font-bold text-ink">
-            プロジェクトがありません
-          </h1>
-          <p className="mt-2 text-[12.5px] leading-[1.9] text-muted">
-            研究用のプロジェクトと資料を作成するため、ターミナルで次を実行してください。
-          </p>
-          <code className="mt-3 inline-block rounded-chip border border-line bg-surface-2 px-3 py-1.5 font-mono text-[11px] text-ink-2">
-            npm run db:seed:workspace
-          </code>
-          <p className="mt-3 text-[10px] text-muted">
-            実行後にページを再読み込みしてください。
-          </p>
-          <Link
-            href="/"
-            className="mt-4 inline-flex items-center rounded-button bg-blue px-3 py-1.5 text-[10px] font-medium text-surface"
-          >
-            再読み込み
-          </Link>
-        </div>
-      </main>
-    </div>
-  );
+const DATE_FORMATTER = new Intl.DateTimeFormat('ja-JP', {
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  timeZone: 'Asia/Tokyo',
+});
+
+type ProjectCard = {
+  id: string;
+  name: string;
+  description: string;
+  activeStep: string;
+  progress: number;
+  doneSteps: number;
+  totalSteps: number;
+  documentCount: number;
+  updatedAt: string;
+};
+
+function formatDate(value: string): string {
+  return DATE_FORMATTER.format(new Date(value));
 }
 
-const EXPERT_KEYS: readonly WorkspaceConversationExpert[] = [
-  'team',
-  'pm',
-  'se',
-  'uiux',
-  'db',
-  'qa',
-];
-
-function parseExpertKey(value: string | undefined): WorkspaceConversationExpert {
-  return EXPERT_KEYS.includes(value as WorkspaceConversationExpert)
-    ? (value as WorkspaceConversationExpert)
-    : 'team';
-}
-
-const REFERENCE_KEYS: readonly WorkspaceConversationExpert[] = [
-  'team',
-  'pm',
-  'se',
-  'uiux',
-  'db',
-  'qa',
-];
-
-function parseReferenceKeys(
-  value: string | undefined,
-  currentExpert: WorkspaceConversationExpert,
-): WorkspaceConversationExpert[] {
-  if (value === 'none') return [];
-  const keys =
-    value === undefined || value === '' ? [] : value.split(',');
-  return Array.from(
-    new Set(
-      keys.filter(
-        (key): key is WorkspaceConversationExpert =>
-          REFERENCE_KEYS.includes(key as WorkspaceConversationExpert) &&
-          key !== currentExpert,
-      ),
-    ),
-  );
-}
-
-export default async function Home({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    project?: string;
-    expert?: string;
-    mode?: string;
-    ref?: string;
-  }>;
-}) {
+export default async function ProjectsPage() {
   await connection();
-  const params = await searchParams;
   const projects = await listWorkspaceProjects();
-  if (projects.length === 0) return <EmptyProject />;
+  const cards: ProjectCard[] = [];
 
-  const selectedProject =
-    projects.find((project) => project.id === params.project) ?? projects[0];
-  const expertKey = parseExpertKey(params.expert);
-  const mode: WorkspaceConversationMode =
-    params.mode === 'free' ? 'free' : 'project';
-  const referenceKeys = parseReferenceKeys(params.ref, expertKey);
-  const context = await getWorkspaceContext(selectedProject.id);
-  if (!context) return <EmptyProject />;
+  for (const project of projects) {
+    const context = await getWorkspaceContext(project.id);
+    const steps = context?.steps ?? [];
+    const doneSteps = steps.filter((step) => step.status === 'done').length;
+    const activeStep =
+      steps.find((step) => step.status === 'active')?.name ?? '未設定';
+    cards.push({
+      id: project.id,
+      name: project.name,
+      description: project.description || 'プロジェクトの説明はまだありません。',
+      activeStep,
+      progress:
+        steps.length > 0 ? Math.round((doneSteps / steps.length) * 100) : 0,
+      doneSteps,
+      totalSteps: steps.length,
+      documentCount: context?.documents.length ?? 0,
+      updatedAt: project.updatedAt,
+    });
+  }
 
-  const conversation = await getOrCreateConversation(
-    context.project.id,
-    expertKey,
-  );
-  if (!conversation) return <EmptyProject />;
-
-  const initialMessages = await listMessages(conversation.id);
   return (
-    <CoreWorkspace
-      key={conversation.id}
+    <AppShell
       projects={projects}
-      context={context}
-      conversation={conversation}
-      expertKey={expertKey}
-      mode={mode}
-      referenceKeys={referenceKeys}
-      initialMessages={initialMessages}
-    />
+      title="プロジェクト一覧"
+      subtitle="所属プロジェクト"
+    >
+      <div className="mx-auto w-full max-w-6xl px-5 py-7 sm:px-8">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="text-[10px] font-semibold tracking-[0.14em] text-muted">
+              MY PROJECTS
+            </p>
+            <h1 className="mt-1 text-[24px] font-bold tracking-tight text-ink">
+              マイ・プロジェクト
+            </h1>
+            <p className="mt-1 text-[11px] text-muted">
+              AI 共同開発チームとのプロジェクト一覧です。
+            </p>
+          </div>
+          <span
+            title="プロジェクト作成は次の Phase で実装します"
+            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-button bg-line-2 px-3 py-2 text-[10px] font-medium text-faint"
+          >
+            <Plus size={13} aria-hidden="true" />
+            新規プロジェクト作成
+          </span>
+        </div>
+
+        {cards.length === 0 ? (
+          <section className="mt-7 rounded-card border border-dashed border-line-2 bg-surface px-6 py-14 text-center">
+            <LayoutGrid size={26} className="mx-auto text-faint" aria-hidden="true" />
+            <p className="mt-3 text-[13px] font-semibold text-ink-2">
+              プロジェクトがありません
+            </p>
+            <p className="mt-1 text-[10px] text-muted">
+              DB のシードを実行するか、次の Phase でプロジェクトを作成してください。
+            </p>
+          </section>
+        ) : (
+          <div className="mt-7 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {cards.map((card) => (
+              <article
+                key={card.id}
+                className="group flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition-colors hover:border-blue/50"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="flex size-7 items-center justify-center rounded-full bg-blue-soft text-[10px] font-bold text-blue-ink">
+                    PM
+                  </span>
+                  <span className="text-[9px] font-medium text-ink-2">
+                    PM AI 主導
+                  </span>
+                  <span className="ml-auto rounded-chip bg-blue-soft px-2 py-0.5 text-[8px] font-medium text-blue-ink">
+                    現在工程: {card.activeStep}
+                  </span>
+                </div>
+
+                <h2 className="mt-4 text-[16px] font-bold leading-[1.5] text-ink">
+                  {card.name}
+                </h2>
+                <p className="mt-1.5 line-clamp-3 text-[10.5px] leading-[1.8] text-muted">
+                  {card.description}
+                </p>
+
+                <div className="mt-auto pt-5">
+                  <div className="flex items-center justify-between text-[9px]">
+                    <span className="font-medium text-ink-2">開発進捗</span>
+                    <span className="font-mono font-semibold text-teal">
+                      {card.progress}%
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface-2">
+                    <div
+                      className="h-full rounded-full bg-teal transition-[width]"
+                      style={{ width: `${Math.max(card.progress, 2)}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-[8.5px] text-muted">
+                    工程 {card.doneSteps}/{card.totalSteps} 完了 ・ 資料{' '}
+                    {card.documentCount} 件
+                  </p>
+                  <div className="mt-3 flex items-center justify-between border-t border-line pt-3">
+                    <span className="text-[8.5px] text-muted">
+                      最終更新 {formatDate(card.updatedAt)}
+                    </span>
+                    <Link
+                      href={`/projects/${encodeURIComponent(card.id)}?expert=team&mode=project&ref=none`}
+                      className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-ink hover:underline"
+                    >
+                      開発室に入る
+                      <ArrowRight size={11} aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </div>
+    </AppShell>
   );
 }
