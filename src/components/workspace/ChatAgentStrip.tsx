@@ -141,7 +141,7 @@ export function MarkdownContent({
               ) {
                 const label = `[${marker}]`;
                 const chipClass = cn(
-                  'mx-0.5 inline-flex min-w-4 items-center justify-center rounded-chip px-1 py-0 align-baseline text-[9px] font-bold leading-[1.5] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/40',
+                  'mx-0.5 inline-flex min-h-5 min-w-5 cursor-pointer items-center justify-center rounded-chip px-1.5 py-0.5 align-baseline text-[10px] font-bold leading-[1.4] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/40',
                   activeCitation === marker
                     ? 'bg-blue text-surface'
                     : 'bg-blue-soft text-blue-ink hover:bg-blue-soft/70',
@@ -149,6 +149,7 @@ export function MarkdownContent({
                 if (onCitationClick) {
                   return (
                     <button
+                      id={`citation-chip-${marker}`}
                       type="button"
                       aria-label={`引用 ${marker} を表示`}
                       aria-pressed={activeCitation === marker}
