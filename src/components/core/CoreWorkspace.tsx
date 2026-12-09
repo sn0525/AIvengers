@@ -8,9 +8,11 @@ import {
   Bookmark,
   Check,
   Loader2,
+  Plus,
   Send,
   Square,
   Users,
+  History,
 } from 'lucide-react';
 import {
   WORKSPACE_AGENTS,
@@ -117,13 +119,14 @@ function workspaceHref(
   expertKey: WorkspaceConversationExpert,
   mode: WorkspaceConversationMode,
   referenceKeys: readonly WorkspaceConversationExpert[],
+  conversationId?: string,
 ): string {
   const params = new URLSearchParams({
-    project: projectId,
     expert: expertKey,
     mode,
     ref: referenceKeys.length > 0 ? referenceKeys.join(',') : 'none',
   });
+  if (conversationId) params.set('conversation', conversationId);
   return `/projects/${encodeURIComponent(projectId)}?${params.toString()}`;
 }
 
@@ -330,7 +333,7 @@ function ReferenceSelector({
   return (
     <details className="relative">
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-chip border border-line bg-surface px-2 py-1 text-[10px] font-medium text-ink-2 hover:bg-surface-2">
-        参照する会話
+        参照を編集
         <span className="rounded bg-surface-2 px-1 font-mono text-[9px] text-muted">
           {referenceKeys.length}
         </span>
@@ -395,7 +398,7 @@ function UserBubble({ message }: { message: CoreMessage }) {
   return (
     <div className="flex flex-col items-end gap-1">
       <p className="text-[9px] text-muted">あなた · {formatTime(message.createdAt)}</p>
-      <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-card border border-line-2 bg-surface-2 px-4 py-2.5 text-[12.5px] leading-[1.9] text-ink-2">
+      <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-card border border-line-2 bg-surface-2 px-4 py-2.5 text-[13px] leading-[1.9] text-ink-2">
         {message.content}
       </p>
     </div>
@@ -656,6 +659,7 @@ export function CoreWorkspace({
   projects,
   context,
   conversation,
+  conversations,
   expertKey,
   mode,
   referenceKeys,
@@ -664,6 +668,7 @@ export function CoreWorkspace({
   projects: WorkspaceContextProject[];
   context: WorkspaceContext;
   conversation: WorkspaceConversation;
+  conversations: WorkspaceConversation[];
   expertKey: WorkspaceConversationExpert;
   mode: WorkspaceConversationMode;
   referenceKeys: WorkspaceConversationExpert[];
@@ -672,6 +677,8 @@ export function CoreWorkspace({
   const [messages, setMessages] = useState<CoreMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
   );
+  const [creating, setCreating] = useState(false);
+  const router = useRouter();
   const [input, setInput] = useState('');
   const [lastSent, setLastSent] = useState<string | null>(null);
   const [saved, setSaved] = useState<Record<string, boolean>>({});
@@ -726,6 +733,48 @@ export function CoreWorkspace({
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [messages, chat.content, chat.agents]);
+
+  const createNewConversation = async () => {
+    if (chat.isStreaming || creating) return;
+    setCreating(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/workspace/conversations', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: context.project.id,
+          expertKey,
+        }),
+      });
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        setError('新しい会話を作成できませんでした');
+        return;
+      }
+      const created =
+        typeof payload === 'object' && payload !== null
+          ? (payload as { conversation?: { id?: unknown } }).conversation
+          : null;
+      const id =
+        created &&
+        typeof created === 'object' &&
+        typeof (created as { id?: unknown }).id === 'string'
+          ? (created as { id: string }).id
+          : null;
+      if (!id) {
+        setError('新しい会話を作成できませんでした');
+        return;
+      }
+      router.push(
+        workspaceHref(context.project.id, expertKey, mode, referenceKeys, id),
+      );
+    } catch {
+      setError('新しい会話を作成できませんでした');
+    } finally {
+      setCreating(false);
+    }
+  };
 
   const sendMessage = (text: string) => {
     const value = text.trim();
@@ -815,6 +864,61 @@ export function CoreWorkspace({
               {context.steps.find((step) => step.status === 'active')?.name ?? '要件定義'}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => void createNewConversation()}
+            disabled={chat.isStreaming || creating}
+            className="inline-flex items-center gap-1 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
+          >
+            {creating ? (
+              <Loader2 size={12} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Plus size={12} aria-hidden="true" />
+            )}
+            新しい会話
+          </button>
+          <details className="relative">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2">
+              <History size={12} aria-hidden="true" />
+              履歴
+            </summary>
+            <div className="absolute right-0 z-30 mt-1 w-64 rounded-panel border border-line bg-surface p-1.5 shadow-pop">
+              <p className="px-2 py-1 text-[9px] text-muted">
+                {expertLabel(expertKey)} の会話
+              </p>
+              <ul className="max-h-64 space-y-0.5 overflow-y-auto">
+                {conversations.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      href={workspaceHref(
+                        context.project.id,
+                        expertKey,
+                        mode,
+                        referenceKeys,
+                        item.id,
+                      )}
+                      aria-current={item.id === conversation.id ? 'page' : undefined}
+                      className={cn(
+                        'block rounded px-2 py-1.5 text-[10px]',
+                        item.id === conversation.id
+                          ? 'bg-blue-soft text-blue-ink'
+                          : 'text-ink-2 hover:bg-surface-2',
+                      )}
+                    >
+                      <span className="block truncate">
+                        {item.title === '新しい会話'
+                          ? '新しい会話'
+                          : item.title}
+                      </span>
+                      <span className="mt-0.5 block text-[8px] text-muted">
+                        {DATE_FORMATTER.format(new Date(item.updatedAt))}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </details>
           <div className="flex items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5">
             <Link
               href={workspaceHref(context.project.id, expertKey, 'project', referenceKeys)}
@@ -826,7 +930,7 @@ export function CoreWorkspace({
                   : 'text-muted',
               )}
             >
-              設計
+              資料に基づく
             </Link>
             <Link
               href={workspaceHref(context.project.id, expertKey, 'free', referenceKeys)}
@@ -838,7 +942,7 @@ export function CoreWorkspace({
                   : 'text-muted',
               )}
             >
-              探索
+              自由に発想
             </Link>
           </div>
           <Link
@@ -890,10 +994,10 @@ export function CoreWorkspace({
               {isTeam ? <Users size={14} /> : currentExpert!.short}
             </span>
             <div className="min-w-0">
-              <h1 className="truncate text-[15px] font-bold text-ink">
+              <h1 className="truncate text-[16px] font-bold text-ink">
                 {expertLabel(expertKey)}
               </h1>
-              <p className="text-[9px] text-muted">
+              <p className="text-[10px] text-muted">
                 {isTeam
                   ? 'PM・SE・UI/UX・DB・QA が順に検討します'
                   : 'この専門 AI との会話だけを表示しています'}
@@ -916,6 +1020,21 @@ export function CoreWorkspace({
               referenceKeys={referenceKeys}
               disabled={chat.isStreaming}
             />
+            <div className="flex flex-wrap items-center gap-1 text-[9px]">
+              <span className="text-muted">参照中:</span>
+              {referenceKeys.length === 0 ? (
+                <span className="text-muted">なし</span>
+              ) : (
+                referenceKeys.map((key) => (
+                  <span
+                    key={key}
+                    className="rounded-chip bg-blue-soft px-1.5 py-0.5 font-medium text-blue-ink"
+                  >
+                    {expertLabel(key)}
+                  </span>
+                ))
+              )}
+            </div>
           </div>
 
           <main
@@ -980,6 +1099,28 @@ export function CoreWorkspace({
                 <dd className="font-medium text-ink-2">{context.documents.length} 件</dd>
               </div>
             </dl>
+          </section>
+
+          <section className="mt-3 rounded-card border border-line bg-surface p-4">
+            <h2 className="text-[10px] font-bold text-ink">次の一手</h2>
+            <div className="mt-2 space-y-1">
+              {EXAMPLES.map((example) => (
+                <button
+                  key={example.label}
+                  type="button"
+                  onClick={() => {
+                    setInput(example.prompt);
+                    requestAnimationFrame(() =>
+                      document.getElementById('core-question')?.focus(),
+                    );
+                  }}
+                  className="flex w-full items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-left text-[10px] font-medium text-ink-2 hover:border-blue/50"
+                >
+                  {example.label}
+                  <span className="text-blue-ink">→</span>
+                </button>
+              ))}
+            </div>
           </section>
 
           <section className="mt-3 rounded-card border border-line bg-surface p-4">
@@ -1093,7 +1234,7 @@ export function CoreWorkspace({
                     ? '仕様について、5 体の専門 AI に相談する'
                     : `${currentExpert?.name ?? ''} AI に質問する`
                 }
-                className="block w-full resize-none bg-transparent px-1 py-0.5 text-[12.5px] leading-[1.9] text-ink placeholder:text-faint disabled:cursor-not-allowed disabled:text-faint"
+                className="block w-full resize-none bg-transparent px-1 py-0.5 text-[13px] leading-[1.9] text-ink placeholder:text-faint disabled:cursor-not-allowed disabled:text-faint"
               />
               <div className="mt-1 flex items-center gap-2">
                 <span className="font-mono text-[9px] text-muted">

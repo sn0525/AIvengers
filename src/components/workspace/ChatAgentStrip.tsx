@@ -78,7 +78,7 @@ export function MarkdownContent({
       : content;
 
   return (
-    <div className="min-w-0 space-y-2 text-[12.5px] leading-[1.9] text-ink-2">
+    <div className="min-w-0 space-y-2 text-[13px] leading-[1.9] text-ink-2">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         skipHtml

@@ -3,12 +3,8 @@ import {
   BookOpen,
   Boxes,
   Database,
-  GitBranch,
-  HelpCircle,
   LayoutGrid,
   MessageSquare,
-  Settings,
-  Users,
 } from 'lucide-react';
 import { WORKSPACE_EXPERTS, WORKSPACE_AGENT_COLOR_CLASS } from '@/lib/workspace/agents';
 import type { WorkspaceContextProject } from '@/lib/workspace/repository';
@@ -43,25 +39,11 @@ export function AppSidebar({
       disabled: !first,
     },
     {
-      label: 'AIエージェント会議室',
-      href: '#',
-      icon: Users,
-      active: false,
-      disabled: true,
-    },
-    {
       label: '成果物データベース',
       href: '/artifacts',
       icon: Database,
       active: false,
       disabled: false,
-    },
-    {
-      label: '開発工程マイルストーン',
-      href: '#',
-      icon: GitBranch,
-      active: false,
-      disabled: true,
     },
   ] as const;
 
@@ -102,7 +84,7 @@ export function AppSidebar({
                     href={item.href}
                     aria-current={item.active ? 'page' : undefined}
                     className={cn(
-                      'flex items-center gap-2.5 rounded-button px-2.5 py-2 text-[11px] font-medium transition-colors',
+                      'flex items-center gap-2.5 rounded-button px-2.5 py-2 text-[12px] font-medium transition-colors',
                       item.active
                         ? 'bg-blue-soft text-blue-ink'
                         : 'text-ink-2 hover:bg-surface-2',
@@ -130,7 +112,7 @@ export function AppSidebar({
                   href={projectHref(first.id, agent.id)}
                   aria-current={currentExpert === agent.id ? 'page' : undefined}
                   className={cn(
-                    'flex items-center gap-2.5 rounded-button px-2.5 py-1.5 text-[11px]',
+                    'flex items-center gap-2.5 rounded-button px-2.5 py-1.5 text-[12px]',
                     currentExpert === agent.id
                       ? 'bg-surface-2 text-ink'
                       : 'text-ink-2 hover:bg-surface-2',
@@ -153,7 +135,7 @@ export function AppSidebar({
                   ) : null}
                 </Link>
               ) : (
-                <span className="flex items-center gap-2.5 px-2.5 py-1.5 text-[11px] text-faint">
+                <span className="flex items-center gap-2.5 px-2.5 py-1.5 text-[12px] text-faint">
                   {agent.name} AI
                 </span>
               )}
@@ -163,21 +145,13 @@ export function AppSidebar({
       </nav>
 
       <div className="mt-auto border-t border-line px-3 py-3">
-        <span className="flex items-center gap-2 rounded-button px-2.5 py-1.5 text-[10px] text-faint">
-          <Settings size={14} aria-hidden="true" />
-          プロジェクト設定
-        </span>
         <Link
           href="/notes"
-          className="mt-0.5 flex items-center gap-2 rounded-button px-2.5 py-1.5 text-[10px] text-ink-2 hover:bg-surface-2"
+          className="flex items-center gap-2 rounded-button px-2.5 py-1.5 text-[11px] text-ink-2 hover:bg-surface-2"
         >
           <BookOpen size={14} aria-hidden="true" />
           設計メモ
         </Link>
-        <span className="mt-0.5 flex items-center gap-2 rounded-button px-2.5 py-1.5 text-[10px] text-faint">
-          <HelpCircle size={14} aria-hidden="true" />
-          システム学習ガイド
-        </span>
       </div>
     </aside>
   );

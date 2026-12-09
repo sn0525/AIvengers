@@ -4,7 +4,9 @@ import { Users } from 'lucide-react';
 import { CoreWorkspace } from '@/components/core/CoreWorkspace';
 import { SkipLink } from '@/components/workspace/SkipLink';
 import {
-  getOrCreateConversation,
+  createConversation,
+  getConversationForExpert,
+  listConversations,
   listMessages,
 } from '@/lib/workspace/chat-repository';
 import {
@@ -109,6 +111,7 @@ export default async function ProjectWorkspacePage({
     expert?: string;
     mode?: string;
     ref?: string;
+    conversation?: string;
   }>;
 }) {
   await connection();
@@ -126,11 +129,21 @@ export default async function ProjectWorkspacePage({
   const context = await getWorkspaceContext(selectedProject.id);
   if (!context) return <EmptyProject />;
 
-  const conversation = await getOrCreateConversation(
-    context.project.id,
-    expertKey,
-  );
-  if (!conversation) return <EmptyProject />;
+  const conversations = await listConversations(context.project.id, expertKey);
+  let conversation = query.conversation
+    ? await getConversationForExpert(
+        query.conversation,
+        context.project.id,
+        expertKey,
+      )
+    : null;
+  if (!conversation) {
+    conversation = conversations[0] ?? null;
+  }
+  if (!conversation) {
+    conversation = await createConversation(context.project.id, expertKey);
+    conversations.unshift(conversation);
+  }
 
   const initialMessages = await listMessages(conversation.id);
   return (
@@ -139,6 +152,7 @@ export default async function ProjectWorkspacePage({
       projects={projects}
       context={context}
       conversation={conversation}
+      conversations={conversations}
       expertKey={expertKey}
       mode={mode}
       referenceKeys={referenceKeys}

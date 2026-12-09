@@ -1,6 +1,6 @@
 import { connection } from 'next/server';
 import Link from 'next/link';
-import { ArrowRight, LayoutGrid, Plus } from 'lucide-react';
+import { ArrowRight, LayoutGrid } from 'lucide-react';
 import { AppShell } from '@/components/app/AppShell';
 import {
   getWorkspaceContext,
@@ -67,20 +67,13 @@ export default async function ProjectsPage() {
             <p className="text-[10px] font-semibold tracking-[0.14em] text-muted">
               MY PROJECTS
             </p>
-            <h1 className="mt-1 text-[24px] font-bold tracking-tight text-ink">
+            <h1 className="mt-1 text-[26px] font-bold tracking-tight text-ink">
               マイ・プロジェクト
             </h1>
             <p className="mt-1 text-[11px] text-muted">
               AI 共同開発チームとのプロジェクト一覧です。
             </p>
           </div>
-          <span
-            title="プロジェクト作成は次の Phase で実装します"
-            className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-button bg-line-2 px-3 py-2 text-[10px] font-medium text-faint"
-          >
-            <Plus size={13} aria-hidden="true" />
-            新規プロジェクト作成
-          </span>
         </div>
 
         {cards.length === 0 ? (
@@ -115,7 +108,7 @@ export default async function ProjectsPage() {
                 <h2 className="mt-4 text-[16px] font-bold leading-[1.5] text-ink">
                   {card.name}
                 </h2>
-                <p className="mt-1.5 line-clamp-3 text-[10.5px] leading-[1.8] text-muted">
+                <p className="mt-1.5 line-clamp-3 text-[11px] leading-[1.8] text-muted">
                   {card.description}
                 </p>
 

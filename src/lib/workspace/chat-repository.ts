@@ -424,6 +424,55 @@ export async function listConversationReferences(
   return references;
 }
 
+export async function listConversations(
+  projectId: string,
+  expertKey: WorkspaceConversationExpert,
+): Promise<WorkspaceConversation[]> {
+  const result = await query<ConversationRow>(
+    `SELECT id, project_id, title, condition, created_at, updated_at
+       FROM ws_conversations
+      WHERE project_id = $1
+        AND expert_key = $2
+        AND experiment_session_id IS NULL
+      ORDER BY updated_at DESC, id DESC`,
+    [projectId, expertKey],
+  );
+  return result.rows.map(toConversation);
+}
+
+export async function getConversationForExpert(
+  conversationId: string,
+  projectId: string,
+  expertKey: WorkspaceConversationExpert,
+): Promise<WorkspaceConversation | null> {
+  const result = await query<ConversationRow>(
+    `SELECT id, project_id, title, condition, created_at, updated_at
+       FROM ws_conversations
+      WHERE id = $1
+        AND project_id = $2
+        AND expert_key = $3
+        AND experiment_session_id IS NULL`,
+    [conversationId, projectId, expertKey],
+  );
+  const row = result.rows[0];
+  return row ? toConversation(row) : null;
+}
+
+export async function createConversation(
+  projectId: string,
+  expertKey: WorkspaceConversationExpert,
+): Promise<WorkspaceConversation> {
+  const result = await query<ConversationRow>(
+    `INSERT INTO ws_conversations (project_id, expert_key)
+     VALUES ($1, $2)
+     RETURNING id, project_id, title, condition, created_at, updated_at`,
+    [projectId, expertKey],
+  );
+  const row = result.rows[0];
+  if (!row) throw new Error('会話の作成に失敗しました');
+  return toConversation(row);
+}
+
 /**
  * 会話のメッセージを、run / citation とあわせて返す。
  */

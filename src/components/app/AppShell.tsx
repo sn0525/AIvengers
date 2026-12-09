@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Search, Bell } from 'lucide-react';
+
 import { AppSidebar } from './AppSidebar';
 import type { WorkspaceContextProject } from '@/lib/workspace/repository';
 
@@ -37,11 +37,6 @@ export function AppShell({
               </span>
             ) : null}
           </div>
-          <div className="hidden min-w-[230px] items-center gap-2 rounded-button border border-line bg-surface-2 px-3 py-1.5 text-[10px] text-muted md:flex">
-            <Search size={13} aria-hidden="true" />
-            <span>メッセージや成果物を検索…</span>
-          </div>
-          <Bell size={16} className="text-muted" aria-hidden="true" />
           <div className="flex items-center gap-2">
             <span className="flex size-8 items-center justify-center rounded-full bg-blue-soft text-[11px] font-bold text-blue-ink">
               ゲ
