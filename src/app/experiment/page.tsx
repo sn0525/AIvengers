@@ -60,6 +60,10 @@ type ChatLine = {
 
 const CODE_STORAGE_KEY = 'aiv_experiment_participant';
 const CONSENT_STORAGE_KEY = 'aiv_experiment_consent';
+
+function consentStorageKey(code: string): string {
+  return `${CONSENT_STORAGE_KEY}:${code}`;
+}
 const TASK_SECONDS = 360;
 const MAX_QUESTIONS = 10;
 
@@ -113,6 +117,7 @@ export default function ExperimentPage() {
   const autoEndedRef = useRef(false);
   const instructionLoggedRef = useRef(false);
   const susStartedRef = useRef(false);
+  const participantCodeRef = useRef('');
   const completeTaskRef = useRef<(reason: 'done' | 'timeout') => void>(
     () => {},
   );
@@ -140,6 +145,14 @@ export default function ExperimentPage() {
   }
 
   function applyParticipant(data: ParticipantDetail) {
+    const participantChanged =
+      participantCodeRef.current !== data.participant.code;
+    participantCodeRef.current = data.participant.code;
+    if (participantChanged) {
+      instructionLoggedRef.current = false;
+      susStartedRef.current = false;
+      setConsentChecked(false);
+    }
     setDetail(data);
     setProjectId(data.projectId);
     const next = data.nextSession;
@@ -165,7 +178,9 @@ export default function ExperimentPage() {
       return;
     }
     const consented =
-      window.sessionStorage.getItem(CONSENT_STORAGE_KEY) === '1';
+      window.sessionStorage.getItem(
+        consentStorageKey(data.participant.code),
+      ) === '1';
     setStep(consented ? 'instruction' : 'consent');
   }
 
@@ -461,7 +476,10 @@ export default function ExperimentPage() {
 
   const handleConsent = () => {
     if (!consentChecked || !detail) return;
-    window.sessionStorage.setItem(CONSENT_STORAGE_KEY, '1');
+    window.sessionStorage.setItem(
+      consentStorageKey(detail.participant.code),
+      '1',
+    );
     const sessionId = detail.sessions[0]?.id;
     if (sessionId) {
       recordExperimentEvent(sessionId, 'consent_given', 'consent', {
@@ -549,6 +567,11 @@ export default function ExperimentPage() {
           body: JSON.stringify({ reason: 'aborted' }),
         },
       ).catch(() => {});
+    }
+    if (detail) {
+      window.sessionStorage.removeItem(
+        consentStorageKey(detail.participant.code),
+      );
     }
     window.sessionStorage.removeItem(CONSENT_STORAGE_KEY);
     setError('中断しました。ここまでの記録は保存されています。');
@@ -1126,6 +1149,11 @@ export default function ExperimentPage() {
                 type="button"
                 onClick={() => {
                   window.sessionStorage.removeItem(CODE_STORAGE_KEY);
+                  if (detail) {
+                    window.sessionStorage.removeItem(
+                      consentStorageKey(detail.participant.code),
+                    );
+                  }
                   window.sessionStorage.removeItem(CONSENT_STORAGE_KEY);
                   setDetail(null);
                   setCurrent(null);

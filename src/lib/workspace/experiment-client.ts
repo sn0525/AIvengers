@@ -101,6 +101,7 @@ export async function flushExperimentEvents(): Promise<void> {
           const response = await fetch('/api/workspace/experiment/events', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            keepalive: true,
             body: JSON.stringify({
               sessionId,
               events: chunk.map((event) => ({
@@ -139,9 +140,21 @@ export function startExperimentEventQueue(): () => void {
   const onOnline = () => {
     void flushExperimentEvents();
   };
+  const onPageHide = () => {
+    void flushExperimentEvents();
+  };
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'hidden') {
+      void flushExperimentEvents();
+    }
+  };
   window.addEventListener('online', onOnline);
+  window.addEventListener('pagehide', onPageHide);
+  document.addEventListener('visibilitychange', onVisibilityChange);
   return () => {
     window.clearInterval(interval);
     window.removeEventListener('online', onOnline);
+    window.removeEventListener('pagehide', onPageHide);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
   };
 }
