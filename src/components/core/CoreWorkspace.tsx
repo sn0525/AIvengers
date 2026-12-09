@@ -248,7 +248,7 @@ function MobileTabs({
   referenceKeys: WorkspaceConversationExpert[];
 }) {
   return (
-    <div className="mb-3 space-y-2 lg:hidden">
+    <div className="sticky top-16 z-10 -mx-4 mb-3 space-y-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
       <div className="flex gap-1 overflow-x-auto pb-1">
         {projects.map((project) => (
           <Link
@@ -851,7 +851,7 @@ export function CoreWorkspace({
       </header>
 
       <div className="mx-auto flex w-full max-w-6xl flex-1 gap-5 px-4 py-4 sm:px-6">
-        <aside className="hidden w-48 shrink-0 lg:block">
+        <aside className="hidden w-48 shrink-0 self-start lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
           <ProjectTabs
             projects={projects}
             projectId={context.project.id}

@@ -402,13 +402,13 @@ export async function listConversationReferences(
     id: string;
     expert_key: WorkspaceConversationExpert;
   }>(
-    `SELECT id, expert_key
+    `SELECT DISTINCT ON (expert_key) id, expert_key
        FROM ws_conversations
       WHERE project_id = $1
         AND experiment_session_id IS NULL
         AND expert_key = ANY($2::text[])
         AND id <> $3
-      ORDER BY expert_key`,
+      ORDER BY expert_key, updated_at DESC, id DESC`,
     [projectId, expertKeys, excludeConversationId],
   );
 
@@ -528,6 +528,12 @@ export async function createMessage(
   if (!row) {
     throw new Error('メッセージの保存に失敗しました');
   }
+  await query(
+    `UPDATE ws_conversations
+        SET updated_at = now()
+      WHERE id = $1`,
+    [input.conversationId],
+  );
   return toMessage(row);
 }
 
