@@ -1,0 +1,757 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import {
+  ArrowRight,
+  Bookmark,
+  Check,
+  Loader2,
+  Send,
+  Square,
+  Users,
+} from 'lucide-react';
+import {
+  WORKSPACE_AGENTS,
+  WORKSPACE_AGENT_COLOR_CLASS,
+  getWorkspaceAgent,
+  type WorkspaceAgent,
+  type WorkspaceAgentId,
+} from '@/lib/workspace/agents';
+import type {
+  WorkspaceChatMessage,
+  WorkspaceConversation,
+} from '@/lib/workspace/chat-types';
+import type { WorkspaceContext } from '@/lib/workspace/repository';
+import type { ChatAgentProgress, ChatFinishResult } from '@/hooks/useChatStream';
+import { useChatStream } from '@/hooks/useChatStream';
+import type { WorkspaceCitation } from '@/lib/workspace/rag-types';
+import { cn } from '@/lib/utils/cn';
+import { SkipLink } from '@/components/workspace/SkipLink';
+import {
+  DiscussionLog,
+  MarkdownContent,
+  MultiAgentStrip,
+  ReasoningPanel,
+  SingleAgentStrip,
+} from '@/components/workspace/ChatAgentStrip';
+
+type Partner = 'team' | WorkspaceAgentId;
+type CoreMessage = WorkspaceChatMessage & {
+  mode?: 'single' | 'multi';
+  agents?: ChatAgentProgress[];
+  citations?: WorkspaceCitation[];
+  localStatus?: 'streaming' | 'done' | 'stopped' | 'error';
+};
+
+const EXAMPLES = [
+  {
+    label: '抜けを探す',
+    prompt:
+      'この仕様で、実装前に決めるべき設計上の抜けを3つ以上挙げて、理由と決め方を教えてください。',
+  },
+  {
+    label: 'リスクを見る',
+    prompt:
+      'この設計のリスクを、障害・セキュリティ・運用の3観点で挙げて、それぞれの対策を書いてください。',
+  },
+  {
+    label: '設計を比較',
+    prompt:
+      '在庫引当のタイミングを2案以上比較し、採用案と理由を整理してください。',
+  },
+] as const;
+
+const DATE_FORMATTER = new Intl.DateTimeFormat('ja-JP', {
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Asia/Tokyo',
+});
+
+function formatTime(value: string): string {
+  return DATE_FORMATTER.format(new Date(value));
+}
+
+function resolveAgent(expertId: string | null): WorkspaceAgent {
+  if (expertId === 'general') return getWorkspaceAgent('general');
+  return (
+    WORKSPACE_AGENTS.find((agent) => agent.id === expertId) ??
+    getWorkspaceAgent('architect')
+  );
+}
+
+function noteTitle(content: string): string {
+  const line =
+    content
+      .split('\n')
+      .map((item) => item.trim())
+      .find((item) => item && !item.startsWith('#')) ?? '設計メモ';
+  const plain = line
+    .replace(/[#*_`[\]()>]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return `設計メモ: ${plain.slice(0, 80) || '無題'}`;
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+    value,
+  );
+}
+
+function EmptyWorkspace() {
+  return (
+    <section className="mx-auto flex w-full max-w-2xl flex-1 items-center px-4 py-12">
+      <div className="w-full rounded-card border border-line bg-surface p-6 text-center shadow-card">
+        <span className="mx-auto flex size-10 items-center justify-center rounded-button bg-blue-soft text-blue">
+          <Users size={18} aria-hidden="true" />
+        </span>
+        <h1 className="mt-3 text-[20px] font-bold text-ink">
+          5 体の専門 AI に相談する
+        </h1>
+        <p className="mt-2 text-[12.5px] leading-[1.9] text-muted">
+          仕様書の内容をもとに、企画・設計・実装・検証の観点からレビューします。
+        </p>
+        <p className="mt-3 text-[11px] text-muted">
+          「抜けを探す」から始めるのがおすすめです。
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function UserBubble({ message }: { message: CoreMessage }) {
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <p className="text-[9px] text-muted">あなた · {formatTime(message.createdAt)}</p>
+      <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-card border border-line-2 bg-surface-2 px-4 py-2.5 text-[12.5px] leading-[1.9] text-ink-2">
+        {message.content}
+      </p>
+    </div>
+  );
+}
+
+function CitationList({
+  citations,
+  activeMarker,
+  onSelect,
+}: {
+  citations: readonly WorkspaceCitation[];
+  activeMarker: number | null;
+  onSelect: (marker: number | null) => void;
+}) {
+  if (citations.length === 0) return null;
+  return (
+    <div className="mt-3 rounded-panel border border-line bg-surface-2">
+      <div className="border-b border-line px-3 py-2 text-[10px] font-semibold text-ink-2">
+        根拠 {citations.length} 件
+      </div>
+      <ul className="divide-y divide-line">
+        {citations.map((citation) => (
+          <li key={citation.id}>
+            <button
+              type="button"
+              onClick={() =>
+                onSelect(activeMarker === citation.marker ? null : citation.marker)
+              }
+              className={cn(
+                'w-full px-3 py-2 text-left transition-colors hover:bg-surface',
+                activeMarker === citation.marker && 'bg-surface',
+              )}
+            >
+              <div className="flex items-center gap-2">
+                <span className="inline-flex size-4 items-center justify-center rounded-chip bg-blue font-mono text-[9px] font-bold text-surface">
+                  {citation.marker}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-ink-2">
+                  {citation.documentTitle}
+                </span>
+                <span className="shrink-0 text-[9px] text-muted">
+                  {citation.heading || '本文'}
+                </span>
+              </div>
+              {activeMarker === citation.marker ? (
+                <p className="mt-2 whitespace-pre-wrap border-l-2 border-line-2 pl-2 text-[11px] leading-[1.8] text-ink-2">
+                  {citation.quote || '原文を表示できません'}
+                </p>
+              ) : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function AnswerBlock({
+  message,
+  onSave,
+  saving,
+  saved,
+}: {
+  message: CoreMessage;
+  onSave: (message: CoreMessage) => void;
+  saving: boolean;
+  saved: boolean;
+}) {
+  const agent = resolveAgent(message.expertId);
+  const isMulti = message.mode === 'multi';
+  const citations = message.citations ?? [];
+  const [activeCitation, setActiveCitation] = useState<number | null>(null);
+  const [showReasoning, setShowReasoning] = useState(false);
+
+  return (
+    <article className="rounded-card border border-line bg-surface shadow-card">
+      <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-4 py-3">
+        <span
+          className={cn(
+            'flex size-7 shrink-0 items-center justify-center rounded-chip text-[11px] font-bold text-surface',
+            WORKSPACE_AGENT_COLOR_CLASS[agent.id],
+          )}
+          aria-hidden="true"
+        >
+          {agent.short}
+        </span>
+        <div className="min-w-0">
+          <h2 className="text-[13px] font-bold leading-[1.5] text-ink">
+            {isMulti ? '5 体の専門 AI チーム' : `${agent.name} AI`}
+          </h2>
+          <p className="text-[9px] text-muted">
+            {isMulti ? 'チームレビュー' : '個別回答'} · {formatTime(message.createdAt)}
+          </p>
+        </div>
+        <span className="ml-auto inline-flex items-center gap-1 rounded-chip bg-teal-soft px-2 py-0.5 text-[9px] font-medium text-teal">
+          完了
+        </span>
+      </div>
+
+      <div className="px-4 py-4">
+        {isMulti ? (
+          <>
+            <MultiAgentStrip agents={message.agents ?? []} />
+            {message.agents && message.agents.length > 0 ? (
+              <DiscussionLog agents={message.agents} />
+            ) : null}
+          </>
+        ) : (
+          <SingleAgentStrip
+            agentId={message.expertId}
+            status="done"
+            tokensIn={message.tokensIn}
+            tokensOut={message.tokensOut}
+            latencyMs={message.latencyMs}
+          />
+        )}
+
+        {message.reasoning ? (
+          <button
+            type="button"
+            onClick={() => setShowReasoning((value) => !value)}
+            className="mt-3 text-[10px] font-medium text-muted hover:text-ink-2"
+          >
+            思考の過程を{showReasoning ? '閉じる' : '見る'}
+          </button>
+        ) : null}
+        {showReasoning && message.reasoning ? (
+          <ReasoningPanel reasoning={message.reasoning} streaming={false} />
+        ) : null}
+
+        <div className="mt-3">
+          <MarkdownContent
+            content={message.content}
+            citations={citations}
+            activeCitation={activeCitation}
+            onCitationClick={(marker) => setActiveCitation(marker)}
+          />
+        </div>
+
+        <CitationList
+          citations={citations}
+          activeMarker={activeCitation}
+          onSelect={setActiveCitation}
+        />
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <button
+            type="button"
+            onClick={() => onSave(message)}
+            disabled={saving || saved}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-button px-3 py-1.5 text-[10px] font-medium',
+              saved
+                ? 'bg-teal-soft text-teal'
+                : 'bg-blue text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:bg-line-2 disabled:text-faint',
+            )}
+          >
+            {saving ? (
+              <Loader2 size={11} className="animate-spin" aria-hidden="true" />
+            ) : saved ? (
+              <Check size={11} aria-hidden="true" />
+            ) : (
+              <Bookmark size={11} aria-hidden="true" />
+            )}
+            {saving ? '保存中…' : saved ? '保存済み' : '設計メモに保存'}
+          </button>
+          {saved ? (
+            <Link
+              href="/notes"
+              className="inline-flex items-center gap-1 text-[10px] font-medium text-blue-ink hover:underline"
+            >
+              メモ一覧を見る <ArrowRight size={11} aria-hidden="true" />
+            </Link>
+          ) : (
+            <span className="text-[9px] text-muted">
+              回答をそのまま設計メモとして保存します
+            </span>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function LiveAnswer({
+  partner,
+  agents,
+  content,
+  citations,
+}: {
+  partner: Partner;
+  agents: ChatAgentProgress[];
+  content: string;
+  citations: WorkspaceCitation[];
+}) {
+  const isTeam = partner === 'team';
+  const agent =
+    partner === 'team' ? getWorkspaceAgent('integrator') : getWorkspaceAgent(partner);
+  return (
+    <article
+      aria-busy="true"
+      className="rounded-card border border-line bg-surface shadow-card"
+    >
+      <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+        <span
+          className={cn(
+            'flex size-7 items-center justify-center rounded-chip text-[11px] font-bold text-surface',
+            WORKSPACE_AGENT_COLOR_CLASS[agent.id],
+          )}
+          aria-hidden="true"
+        >
+          {agent.short}
+        </span>
+        <div>
+          <h2 className="text-[13px] font-bold text-ink">
+            {isTeam ? '5 体の専門 AI チーム' : `${agent.name} AI`}
+          </h2>
+          <p className="text-[9px] text-muted">回答を生成しています</p>
+        </div>
+        <Loader2 size={14} className="ml-auto animate-spin text-blue" aria-hidden="true" />
+      </div>
+      <div className="px-4 py-4">
+        {isTeam ? (
+          <MultiAgentStrip agents={agents} />
+        ) : (
+          <SingleAgentStrip
+            agentId={partner}
+            status="streaming"
+            tokensIn={0}
+            tokensOut={0}
+            latencyMs={null}
+          />
+        )}
+        <div className="mt-3">
+          {content ? (
+            <MarkdownContent
+              content={content}
+              citations={citations}
+              activeCitation={null}
+            />
+          ) : (
+            <p className="flex items-center gap-2 text-[11px] text-muted">
+              <span className="size-1.5 animate-pulse rounded-full bg-blue" aria-hidden="true" />
+              考えています…
+            </p>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+export function CoreWorkspace({
+  context,
+  conversation,
+  initialMessages,
+}: {
+  context: WorkspaceContext;
+  conversation: WorkspaceConversation;
+  initialMessages: WorkspaceChatMessage[];
+}) {
+  const [messages, setMessages] = useState<CoreMessage[]>(() =>
+    initialMessages.map((message) => ({ ...message })),
+  );
+  const [partner, setPartner] = useState<Partner>('team');
+  const [input, setInput] = useState('');
+  const [lastSent, setLastSent] = useState<string | null>(null);
+  const [saved, setSaved] = useState<Record<string, boolean>>({});
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  const handleFinish = useCallback(
+    (result: ChatFinishResult) => {
+      if (
+        !result.content &&
+        !result.reasoning &&
+        result.agents.length === 0
+      ) {
+        return;
+      }
+      setMessages((previous) => [
+        ...previous,
+        {
+          id: result.messageId ?? `local-${Date.now()}`,
+          conversationId: conversation.id,
+          role: 'assistant',
+          expertId: result.expertId,
+          content: result.content,
+          reasoning: result.reasoning || null,
+          tokensIn:
+            result.usage?.promptTokens ??
+            result.agents.reduce((sum, agent) => sum + agent.tokensIn, 0),
+          tokensOut:
+            result.usage?.completionTokens ??
+            result.agents.reduce((sum, agent) => sum + agent.tokensOut, 0),
+          latencyMs: result.usage?.latencyMs ?? null,
+          createdAt: new Date().toISOString(),
+          mode: result.mode,
+          agents: result.agents,
+          citations: result.citations,
+          coverage: result.coverage,
+          localStatus: result.status,
+        },
+      ]);
+    },
+    [conversation.id],
+  );
+
+  const chat = useChatStream({
+    conversationId: conversation.id,
+    projectId: context.project.id,
+    expertId: partner === 'team' ? 'architect' : partner,
+    mode: partner === 'team' ? 'multi' : 'single',
+    useRag: true,
+    onFinish: handleFinish,
+  });
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }, [messages, chat.content, chat.agents]);
+
+  const sendMessage = (text: string) => {
+    const value = text.trim();
+    if (!value || chat.isStreaming) return;
+    setError(null);
+    setNotice(null);
+    setLastSent(value);
+    setInput('');
+    setMessages((previous) => [
+      ...previous,
+      {
+        id: `local-user-${Date.now()}`,
+        conversationId: conversation.id,
+        role: 'user',
+        expertId: null,
+        content: value,
+        reasoning: null,
+        tokensIn: 0,
+        tokensOut: 0,
+        latencyMs: null,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    void chat.send(value);
+  };
+
+  const saveNote = async (message: CoreMessage) => {
+    if (saved[message.id] || savingId) return;
+    setSavingId(message.id);
+    setNotice(null);
+    setError(null);
+    try {
+      const response = await fetch('/api/workspace/artifacts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: noteTitle(message.content),
+          kind: 'note',
+          content: message.content,
+          sourceMessageId: isUuid(message.id) ? message.id : null,
+        }),
+      });
+      if (!response.ok) {
+        const payload: unknown = await response.json().catch(() => null);
+        const messageText =
+          typeof payload === 'object' &&
+          payload !== null &&
+          typeof (payload as { error?: { message?: unknown } }).error?.message ===
+            'string'
+            ? (payload as { error: { message: string } }).error.message
+            : '設計メモを保存できませんでした';
+        setError(messageText);
+        return;
+      }
+      setSaved((previous) => ({ ...previous, [message.id]: true }));
+      setNotice('設計メモに保存しました。');
+    } catch {
+      setError('設計メモを保存できませんでした');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const currentExpert =
+    partner === 'team' ? null : getWorkspaceAgent(partner);
+  const isTeam = partner === 'team';
+  const canSend = Boolean(input.trim()) && !chat.isStreaming;
+
+  return (
+    <div className="flex min-h-dvh flex-col bg-paper text-ink">
+      <SkipLink href="#core-main" />
+      <header className="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
+        <div className="mx-auto w-full max-w-4xl px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/" className="flex items-center gap-2" aria-label="AIvengers ホーム">
+              <span className="flex size-8 items-center justify-center rounded-button bg-blue text-surface">
+                <Users size={16} aria-hidden="true" />
+              </span>
+              <span className="text-[15px] font-bold tracking-tight">AIvengers</span>
+            </Link>
+            <span className="text-faint">/</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[12px] font-semibold text-ink">
+                {context.project.name}
+              </p>
+              <p className="truncate text-[10px] text-muted">
+                {context.steps.find((step) => step.status === 'active')?.name ?? '設計レビュー'}
+              </p>
+            </div>
+            <Link
+              href="/notes"
+              className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+            >
+              <Bookmark size={12} aria-hidden="true" />
+              設計メモ
+            </Link>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-medium text-muted">相談相手</span>
+            <div className="flex items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5">
+              <button
+                type="button"
+                disabled={chat.isStreaming}
+                aria-pressed={isTeam}
+                onClick={() => setPartner('team')}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
+                  isTeam ? 'bg-surface text-blue-ink shadow-card' : 'text-muted',
+                )}
+              >
+                <Users size={11} aria-hidden="true" />
+                5 体チーム
+              </button>
+              <button
+                type="button"
+                disabled={chat.isStreaming}
+                aria-pressed={!isTeam}
+                onClick={() => {
+                  setPartner((current) => (current === 'team' ? 'architect' : current));
+                }}
+                className={cn(
+                  'rounded-button px-2.5 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
+                  !isTeam ? 'bg-surface text-blue-ink shadow-card' : 'text-muted',
+                )}
+              >
+                1 体に聞く
+              </button>
+            </div>
+            {!isTeam ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {WORKSPACE_AGENTS.map((agent) => (
+                  <button
+                    key={agent.id}
+                    type="button"
+                    disabled={chat.isStreaming}
+                    aria-pressed={partner === agent.id}
+                    onClick={() => setPartner(agent.id)}
+                    className={cn(
+                      'inline-flex items-center gap-1 rounded-chip border px-2 py-1 text-[10px] font-medium disabled:cursor-not-allowed',
+                      partner === agent.id
+                        ? 'border-blue bg-blue-soft text-blue-ink'
+                        : 'border-line bg-surface text-muted hover:bg-surface-2',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'size-1.5 rounded-full',
+                        WORKSPACE_AGENT_COLOR_CLASS[agent.id],
+                      )}
+                      aria-hidden="true"
+                    />
+                    {agent.name}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="text-[9px] text-muted">
+                企画・設計・実装・検証・統合が順に検討します
+              </span>
+            )}
+            <span className="ml-auto inline-flex items-center gap-1 rounded-chip bg-teal-soft px-2 py-0.5 text-[9px] font-medium text-teal">
+              RAG 常時 ON
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <main
+        id="core-main"
+        tabIndex={-1}
+        className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6"
+      >
+        {messages.length === 0 && !chat.isStreaming ? <EmptyWorkspace /> : null}
+
+        {messages.map((message) =>
+          message.role === 'user' ? (
+            <UserBubble key={message.id} message={message} />
+          ) : (
+            <AnswerBlock
+              key={message.id}
+              message={message}
+              onSave={(target) => void saveNote(target)}
+              saving={savingId === message.id}
+              saved={Boolean(saved[message.id])}
+            />
+          ),
+        )}
+
+        {chat.isStreaming ? (
+          <LiveAnswer
+            partner={partner}
+            agents={chat.agents}
+            content={chat.content}
+            citations={chat.citations}
+          />
+        ) : null}
+
+        <div ref={endRef} />
+      </main>
+
+      <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
+        <div className="mx-auto w-full max-w-4xl px-4 py-3 sm:px-6">
+          {error ? (
+            <div role="alert" className="mb-2 rounded-panel border border-rose/30 bg-rose-soft px-3 py-2 text-[11px] text-rose">
+              {error}
+              {lastSent ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    void chat.retry();
+                  }}
+                  className="ml-2 font-medium underline"
+                >
+                  再試行
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+          {notice ? (
+            <p role="status" className="mb-2 rounded-panel border border-teal/30 bg-teal-soft px-3 py-2 text-[11px] text-teal">
+              {notice}
+            </p>
+          ) : null}
+
+          <div className="mb-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[9px] text-muted">すぐ使える:</span>
+            {EXAMPLES.map((example) => (
+              <button
+                key={example.label}
+                type="button"
+                disabled={chat.isStreaming}
+                onClick={() => sendMessage(example.prompt)}
+                className="rounded-chip border border-line bg-surface px-2 py-1 text-[10px] font-medium text-ink-2 hover:border-blue hover:text-blue-ink disabled:cursor-not-allowed disabled:text-faint"
+              >
+                {example.label}
+              </button>
+            ))}
+            <span className="ml-auto text-[9px] text-muted">
+              {isTeam ? '5 体チーム' : `${currentExpert?.name ?? ''} AI`} · ⌘↵
+            </span>
+          </div>
+
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              sendMessage(input);
+            }}
+          >
+            <div className="rounded-panel border border-line bg-surface-2 p-2 focus-within:border-blue">
+              <label htmlFor="core-question" className="sr-only">
+                質問
+              </label>
+              <textarea
+                id="core-question"
+                rows={2}
+                value={input}
+                maxLength={4000}
+                disabled={chat.isStreaming}
+                onChange={(event) => setInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    sendMessage(input);
+                  }
+                }}
+                placeholder={
+                  isTeam
+                    ? '仕様について、5 体の専門 AI に相談する'
+                    : `${currentExpert?.name ?? ''} AI に質問する`
+                }
+                className="block w-full resize-none bg-transparent px-1 py-0.5 text-[12.5px] leading-[1.9] text-ink placeholder:text-faint disabled:cursor-not-allowed disabled:text-faint"
+              />
+              <div className="mt-1 flex items-center gap-2">
+                <span className="font-mono text-[9px] text-muted">
+                  {input.length} / 4000
+                </span>
+                {chat.isStreaming ? (
+                  <button
+                    type="button"
+                    onClick={chat.stop}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-button bg-rose px-3 py-1.5 text-[10px] font-medium text-surface hover:bg-rose/90"
+                  >
+                    <Square size={11} aria-hidden="true" />
+                    停止
+                  </button>
+                ) : (
+                  <button
+                    type="submit"
+                    disabled={!canSend}
+                    className="ml-auto inline-flex items-center gap-1.5 rounded-button bg-blue px-3 py-1.5 text-[10px] font-medium text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:bg-line-2 disabled:text-faint"
+                  >
+                    <Send size={12} aria-hidden="true" />
+                    送信
+                  </button>
+                )}
+              </div>
+            </div>
+          </form>
+        </div>
+      </footer>
+    </div>
+  );
+}

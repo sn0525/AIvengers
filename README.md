@@ -1,9 +1,18 @@
 # AIvengers
 
-複数の専門 AI と設計を検討する卒業研究用ワークスペースです。単一 AI / マルチエージェント / RAG（引用）を切り替え、回答を成果物・決定事項・タスクに再利用できます。被験者実験（条件 A〜D）と研究ダッシュボードも含みます。
+5 体の専門 AI と設計を検討する卒業研究用ワークスペースです。
+
+現在の通常画面（Phase 1）は、次の 4 機能に絞っています。
+
+1. **5 体チームレビュー**（企画・設計・実装・検証・統合）
+2. **専門 AI との個別会話**（1 体に聞く）
+3. **RAG 引用**（常時 ON）
+4. **設計メモ**（回答を保存・一覧）
 
 - ログインはありません。`http://localhost:3000` を開けば利用できます。
-- 画面: `/` 対話、`/library` 資料、`/artifacts` 成果物・決定・タスク、`/experiment` 実験、`/research` 研究ダッシュボード、`/experiment/legacy` 旧ログ確認
+- 通常画面: `/`（ワークスペース）、`/notes`（設計メモ）
+- 上級機能: `/library` 資料、`/artifacts` 成果物・決定・タスク、`/experiment` 実験、`/research` 研究ダッシュボード
+- 上級機能は通常画面のナビゲーションには出していません。Phase 1 では使わなくて構いません。
 - 研究用の質問本文・回答本文は、イベント payload と研究 CSV に保存しません。
 
 ## 1. 必要なもの
@@ -47,7 +56,7 @@ DATABASE_URL=postgresql://aivengers:aivengers_dev_pw@localhost:5433/aivengers
 ```dotenv
 DEEPSEEK_API_KEY=your_api_key_here
 DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
-DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_MODEL=deepseek-flash
 DEEPSEEK_TIMEOUT_MS=30000
 DEEPSEEK_MAX_RETRIES=1
 EMBEDDING_PROVIDER=local

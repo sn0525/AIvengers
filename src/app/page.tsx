@@ -1,22 +1,67 @@
-import { connection } from "next/server";
-import { WorkspaceShell } from "@/components/workspace/WorkspaceShell";
+import { connection } from 'next/server';
+import Link from 'next/link';
+import { Users } from 'lucide-react';
+import { CoreWorkspace } from '@/components/core/CoreWorkspace';
+import { SkipLink } from '@/components/workspace/SkipLink';
 import {
   getOrCreateConversation,
   listMessages,
-} from "@/lib/workspace/chat-repository";
-import { getWorkspaceContext } from "@/lib/workspace/repository";
+} from '@/lib/workspace/chat-repository';
+import { getWorkspaceContext } from '@/lib/workspace/repository';
+
+function EmptyProject() {
+  return (
+    <div className="flex min-h-dvh flex-col bg-paper text-ink">
+      <SkipLink href="#empty-main" />
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex w-full max-w-4xl items-center gap-2 px-4 py-3 sm:px-6">
+          <span className="flex size-8 items-center justify-center rounded-button bg-blue text-surface">
+            <Users size={16} aria-hidden="true" />
+          </span>
+          <span className="text-[15px] font-bold tracking-tight">AIvengers</span>
+        </div>
+      </header>
+      <main
+        id="empty-main"
+        tabIndex={-1}
+        className="mx-auto flex w-full max-w-xl flex-1 items-center px-4 py-12"
+      >
+        <div className="w-full rounded-card border border-line bg-surface p-6 text-center shadow-card">
+          <h1 className="text-[20px] font-bold text-ink">
+            プロジェクトがありません
+          </h1>
+          <p className="mt-2 text-[12.5px] leading-[1.9] text-muted">
+            研究用のプロジェクトと資料を作成するため、ターミナルで次を実行してください。
+          </p>
+          <code className="mt-3 inline-block rounded-chip border border-line bg-surface-2 px-3 py-1.5 font-mono text-[11px] text-ink-2">
+            npm run db:seed:workspace
+          </code>
+          <p className="mt-3 text-[10px] text-muted">
+            実行後にページを再読み込みしてください。
+          </p>
+          <Link
+            href="/"
+            className="mt-4 inline-flex items-center rounded-button bg-blue px-3 py-1.5 text-[10px] font-medium text-surface"
+          >
+            再読み込み
+          </Link>
+        </div>
+      </main>
+    </div>
+  );
+}
 
 export default async function Home() {
   await connection();
   const context = await getWorkspaceContext();
-  const conversation = context
-    ? await getOrCreateConversation(context.project.id)
-    : null;
-  const initialMessages = conversation
-    ? await listMessages(conversation.id)
-    : [];
+  if (!context) return <EmptyProject />;
+
+  const conversation = await getOrCreateConversation(context.project.id);
+  if (!conversation) return <EmptyProject />;
+
+  const initialMessages = await listMessages(conversation.id);
   return (
-    <WorkspaceShell
+    <CoreWorkspace
       context={context}
       conversation={conversation}
       initialMessages={initialMessages}
