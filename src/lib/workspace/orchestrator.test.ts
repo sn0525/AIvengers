@@ -94,7 +94,7 @@ beforeEach(() => {
 });
 
 describe('runWorkspaceAgents', () => {
-  it('runs planner → architect → engineer → critic → integrator in order', async () => {
+  it('runs PM → SE → UI/UX → DB → QA → PM final in order', async () => {
     const events: OrchestratorEvent[] = [];
     const result = await runWorkspaceAgents({
       context,
@@ -111,11 +111,12 @@ describe('runWorkspaceAgents', () => {
         event.type === 'agent' ? event.expertId : '',
       );
     expect(starts).toEqual([
-      'planner',
-      'architect',
-      'engineer',
-      'critic',
-      'integrator',
+      'pm',
+      'se',
+      'uiux',
+      'db',
+      'qa',
+      'pm_final',
     ]);
     expect(result.results.map((item) => item.status)).toEqual([
       'done',
@@ -123,17 +124,18 @@ describe('runWorkspaceAgents', () => {
       'done',
       'done',
       'done',
+      'done',
     ]);
     expect(result.results.map((item) => item.ordinal)).toEqual([
-      1, 2, 3, 4, 5,
+      1, 2, 3, 4, 5, 6,
     ]);
-    expect(result.final.agentId).toBe('integrator');
-    expect(result.final.content).toBe('回答5');
+    expect(result.final.agentId).toBe('pm_final');
+    expect(result.final.content).toBe('回答6');
     expect(result.usage).toEqual({
-      promptTokens: 50,
-      completionTokens: 25,
+      promptTokens: 60,
+      completionTokens: 30,
     });
-    expect(streamMock).toHaveBeenCalledTimes(5);
+    expect(streamMock).toHaveBeenCalledTimes(6);
   });
 
   it('truncates prior output at a sentence boundary within 1,200 chars', () => {
@@ -149,7 +151,7 @@ describe('runWorkspaceAgents', () => {
     expect(truncateAtSentence('短い')).toBe('短い');
   });
 
-  it('continues after one agent failure and still returns the integrator answer', async () => {
+  it('continues after one agent failure and still returns the PM final answer', async () => {
     failCalls = new Set([2]);
     const events: OrchestratorEvent[] = [];
     const result = await runWorkspaceAgents({
@@ -159,30 +161,30 @@ describe('runWorkspaceAgents', () => {
       onEvent: (event) => events.push(event),
     });
 
-    expect(streamMock).toHaveBeenCalledTimes(5);
+    expect(streamMock).toHaveBeenCalledTimes(6);
     expect(result.results[1]).toMatchObject({
-      agentId: 'architect',
+      agentId: 'se',
       status: 'failed',
       error: '失敗2',
     });
     expect(result.results[2].status).toBe('done');
-    expect(result.final.agentId).toBe('integrator');
-    expect(result.final.content).toBe('回答5');
+    expect(result.final.agentId).toBe('pm_final');
+    expect(result.final.content).toBe('回答6');
 
     const failedEvents = events.filter(
       (event) =>
         event.type === 'agent' &&
         event.status === 'failed' &&
-        event.expertId === 'architect',
+        event.expertId === 'se',
     );
     expect(failedEvents).toHaveLength(1);
 
-    const integratorCall: unknown = streamMock.mock.calls[4]?.[0];
-    expect(JSON.stringify(integratorCall)).toContain('設計（失敗）');
+    const finalCall: unknown = streamMock.mock.calls[5]?.[0];
+    expect(JSON.stringify(finalCall)).toContain('SE（失敗）');
   });
 
-  it('throws when all five agents fail', async () => {
-    failCalls = new Set([1, 2, 3, 4, 5]);
+  it('throws when all six stages fail', async () => {
+    failCalls = new Set([1, 2, 3, 4, 5, 6]);
 
     let caught: unknown = null;
     try {
@@ -198,11 +200,11 @@ describe('runWorkspaceAgents', () => {
     expect(caught).toBeInstanceOf(OrchestratorError);
     if (caught instanceof OrchestratorError) {
       expect(caught.code).toBe('ALL_AGENTS_FAILED');
-      expect(caught.results).toHaveLength(5);
+      expect(caught.results).toHaveLength(6);
       expect(caught.results.every((item) => item.status === 'failed')).toBe(
         true,
       );
     }
-    expect(streamMock).toHaveBeenCalledTimes(5);
+    expect(streamMock).toHaveBeenCalledTimes(6);
   });
 });

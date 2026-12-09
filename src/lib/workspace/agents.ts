@@ -1,10 +1,11 @@
 export const WORKSPACE_AGENT_IDS = [
   'general',
-  'planner',
-  'architect',
-  'engineer',
-  'critic',
-  'integrator',
+  'pm',
+  'se',
+  'uiux',
+  'db',
+  'qa',
+  'pm_final',
 ] as const;
 
 export type WorkspaceAgentId = (typeof WORKSPACE_AGENT_IDS)[number];
@@ -34,68 +35,97 @@ export const GENERAL_AGENT: WorkspaceAgent = {
     'あなたは特定のペルソナを持たない汎用 AI です。質問に対して、一般的な知識と与えられたプロジェクト情報だけを使って簡潔に回答してください。',
 };
 
-/**
- * 5 体の専門 AI の静的定義。
- * P0' では表示のみ。API 呼び出しは P3' 以降で追加する。
- */
+export const PM_AGENT: WorkspaceAgent = {
+  id: 'pm',
+  name: 'PM',
+  short: 'PM',
+  color: 'expert-planner',
+  systemPrompt:
+    'あなたはプロジェクトマネージャーです。目的・利用者・スコープ・優先順位・タスク・リスクを整理し、プロジェクト全体の進行と意思決定を支援してください。未確定事項と次アクションを明確にしてください。',
+};
+
+export const SE_AGENT: WorkspaceAgent = {
+  id: 'se',
+  name: 'SE',
+  short: 'SE',
+  color: 'expert-architect',
+  systemPrompt:
+    'あなたはシステムエンジニアです。要件を整理し、システム構成・データ・API・画面の関係を一貫した形で設計してください。非機能要件と代替案、判断理由も示してください。',
+};
+
+export const UIUX_AGENT: WorkspaceAgent = {
+  id: 'uiux',
+  name: 'UI/UX',
+  short: 'UX',
+  color: 'expert-engineer',
+  systemPrompt:
+    'あなたは UI/UX デザイナーです。利用者の目的と文脈から、画面構成・導線・操作・フィードバック・アクセシビリティを検討してください。使いやすさの根拠と未確定の仮説を分けて示してください。',
+};
+
+export const DB_AGENT: WorkspaceAgent = {
+  id: 'db',
+  name: 'DB',
+  short: 'DB',
+  color: 'expert-critic',
+  systemPrompt:
+    'あなたはデータベース担当です。データ構造・テーブル・制約・整合性・トランザクション・マイグレーション・検索性能を設計してください。既存データとの互換性と移行手順も示してください。',
+};
+
+export const QA_AGENT: WorkspaceAgent = {
+  id: 'qa',
+  name: 'QA',
+  short: 'QA',
+  color: 'expert-integrator',
+  systemPrompt:
+    'あなたは品質保証担当です。テスト方針・受入条件・異常系・境界値・回帰・非機能の確認方法を設計してください。リスクの大きい箇所から優先順位を付けてください。',
+};
+
+export const PM_FINAL_AGENT: WorkspaceAgent = {
+  id: 'pm_final',
+  name: 'PM（統合）',
+  short: 'PM',
+  color: 'expert-planner',
+  systemPrompt:
+    'あなたはプロジェクトマネージャーとして、SE・UI/UX・DB・QA と PM の論点を統合します。結論・根拠・対立点・決定事項・次アクションを 1 つの実行可能な答えにまとめてください。',
+};
+
+/** 左タブに表示する 5 体。PM（統合）はチーム実行の最終段だけで使う。 */
+export const WORKSPACE_EXPERTS: readonly WorkspaceAgent[] = [
+  PM_AGENT,
+  SE_AGENT,
+  UIUX_AGENT,
+  DB_AGENT,
+  QA_AGENT,
+];
+
+/** マルチ実行の 6 段（PM の進行と統合を含む）。 */
 export const WORKSPACE_AGENTS: readonly WorkspaceAgent[] = [
-  {
-    id: 'planner',
-    name: '企画',
-    short: '企',
-    color: 'expert-planner',
-    systemPrompt:
-      'あなたはプロジェクトの企画担当です。利用者の目的と制約を整理し、達成すべき成果と優先順位を短く示してください。根拠のない断定は避け、確認が必要な点を明示してください。',
-  },
-  {
-    id: 'architect',
-    name: '設計',
-    short: '設',
-    color: 'expert-architect',
-    systemPrompt:
-      'あなたはシステム設計の担当です。要件を構成要素と責務に分解し、データ・API・画面の関係を一貫した形で説明してください。既存の資料に基づき、設計上の判断理由を添えてください。',
-  },
-  {
-    id: 'engineer',
-    name: '実装',
-    short: '実',
-    color: 'expert-engineer',
-    systemPrompt:
-      'あなたは実装の担当です。設計を実現するための変更点、依存関係、実装順序を示してください。過度に大きな変更を避け、テスト可能な単位に分割してください。',
-  },
-  {
-    id: 'critic',
-    name: '検証',
-    short: '検',
-    color: 'expert-critic',
-    systemPrompt:
-      'あなたは検証の担当です。提案の抜け、矛盾、リスク、代替案を指摘してください。問題を指摘するときは、影響と確認方法を合わせて示してください。',
-  },
-  {
-    id: 'integrator',
-    name: '統合',
-    short: '統',
-    color: 'expert-integrator',
-    systemPrompt:
-      'あなたは統合の担当です。各専門 AI の意見を突き合わせ、採用する方針と保留する論点を整理してください。回答は結論から始め、根拠となる資料の箇所を明示してください。',
-  },
+  PM_AGENT,
+  SE_AGENT,
+  UIUX_AGENT,
+  DB_AGENT,
+  QA_AGENT,
+  PM_FINAL_AGENT,
 ];
 
 /** Tailwind のクラスは静的に列挙し、動的な文字列連結を避ける。 */
 export const WORKSPACE_AGENT_COLOR_CLASS: Record<WorkspaceAgentId, string> = {
   general: 'bg-ink-2',
-  planner: 'bg-expert-planner',
-  architect: 'bg-expert-architect',
-  engineer: 'bg-expert-engineer',
-  critic: 'bg-expert-critic',
-  integrator: 'bg-expert-integrator',
+  pm: 'bg-expert-planner',
+  se: 'bg-expert-architect',
+  uiux: 'bg-expert-engineer',
+  db: 'bg-expert-critic',
+  qa: 'bg-expert-integrator',
+  pm_final: 'bg-expert-planner',
 };
 
 export function getWorkspaceAgent(id: WorkspaceAgentId): WorkspaceAgent {
   if (id === 'general') return GENERAL_AGENT;
-  const agent = WORKSPACE_AGENTS.find((item) => item.id === id);
-  if (!agent) {
-    throw new Error(`未知の専門 AI です: ${id}`);
-  }
-  return agent;
+  if (id === 'pm') return PM_AGENT;
+  if (id === 'se') return SE_AGENT;
+  if (id === 'uiux') return UIUX_AGENT;
+  if (id === 'db') return DB_AGENT;
+  if (id === 'qa') return QA_AGENT;
+  if (id === 'pm_final') return PM_FINAL_AGENT;
+  throw new Error(`未知の専門 AI です: ${id}`);
 }

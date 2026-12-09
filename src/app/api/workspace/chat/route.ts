@@ -68,11 +68,11 @@ const requestSchema = z.object({
     .array(
       z.enum([
         'team',
-        'planner',
-        'architect',
-        'engineer',
-        'critic',
-        'integrator',
+        'pm',
+        'se',
+        'uiux',
+        'db',
+        'qa',
       ]),
     )
     .max(5)
@@ -239,7 +239,7 @@ export async function POST(request: Request) {
   }
 
   const requestedProfessional =
-    input.expertId === 'general' ? 'architect' : input.expertId;
+    input.expertId === 'general' ? 'se' : input.expertId;
   let forcedExpertId: WorkspaceAgentId = input.expertId;
   let isMulti = input.mode === 'multi';
   let useRag = input.useRag;
@@ -344,7 +344,7 @@ export async function POST(request: Request) {
       mode: runModeDb,
       condition: experimentCondition,
       model,
-      agentCount: isMulti ? 5 : 1,
+      agentCount: isMulti ? 6 : 1,
     });
   } catch (error) {
     console.error('workspace chat: run failed', error);
@@ -386,7 +386,7 @@ export async function POST(request: Request) {
       send('run', {
         runId,
         mode: runModeDb,
-        agentCount: isMulti ? 5 : 1,
+        agentCount: isMulti ? 6 : 1,
         model,
         useRag,
         searchMode,
@@ -485,7 +485,7 @@ export async function POST(request: Request) {
             finalResult ??
             results.find(
               (result) =>
-                result.agentId === 'integrator' &&
+                result.agentId === 'pm_final' &&
                 result.content.trim().length > 0,
             ) ??
             null;

@@ -142,11 +142,11 @@ export const mockAnswer: WorkspaceAnswer = {
   content:
     '受発注システムの要件では、注文確定の処理順序を先に固定すると、後続の設計がぶれません。在庫引当が成功した場合だけ注文を確定し、失敗したときは与信確認へ戻す流れが妥当です[1]。\n\n非機能面では、業務時間中の可用性 99.9% を前提に、計画停止の窓を業務時間外に限定する必要があります[2]。可用性の目標値を下げる場合は、復旧目標時間との整合を要件定義で確認してください。\n\n次に決めるべきことは、外部決済のタイムアウト時の再試行方針と、引当失敗が続いた場合のエスカレーション経路です。',
   runs: [
-    { agentId: 'planner', status: 'done', durationMs: 820 },
-    { agentId: 'architect', status: 'done', durationMs: 640 },
-    { agentId: 'engineer', status: 'done', durationMs: 910 },
-    { agentId: 'critic', status: 'done', durationMs: 520 },
-    { agentId: 'integrator', status: 'done', durationMs: 430 },
+    { agentId: 'pm', status: 'done', durationMs: 820 },
+    { agentId: 'se', status: 'done', durationMs: 640 },
+    { agentId: 'uiux', status: 'done', durationMs: 910 },
+    { agentId: 'db', status: 'done', durationMs: 520 },
+    { agentId: 'pm_final', status: 'done', durationMs: 430 },
   ],
   citations: [
     {
@@ -200,6 +200,6 @@ export const mockDecisions: readonly WorkspaceDecision[] = [
   },
 ];
 
-export const mockSelectedAgentId: WorkspaceAgentId = 'architect';
+export const mockSelectedAgentId: WorkspaceAgentId = 'se';
 
 export const mockModel = 'deepseek-flash';

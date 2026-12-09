@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils/cn';
 
 type AnswerStatus = 'streaming' | 'done' | 'stopped' | 'error';
 
-const DEFAULT_EXPERT_ID = 'architect';
+const DEFAULT_EXPERT_ID = 'se';
 
 function resolveAgent(expertId: string | null) {
   if (expertId === 'general') return getWorkspaceAgent('general');
@@ -298,7 +298,7 @@ export function MultiAgentStrip({ agents }: { agents: ChatAgentProgress[] }) {
         <p className="text-[10px] font-medium text-ink-2">
           エージェント実行
         </p>
-        <p className="font-mono text-[9px] text-muted">5 体 · 順次</p>
+        <p className="font-mono text-[9px] text-muted">5 体 · 6 段</p>
       </div>
       <ol
         role="list"
@@ -367,13 +367,13 @@ export function MultiAgentStrip({ agents }: { agents: ChatAgentProgress[] }) {
 export function DiscussionLog({ agents }: { agents: ChatAgentProgress[] }) {
   const byId = new Map(agents.map((agent) => [agent.expertId, agent]));
   const intermediate = WORKSPACE_AGENTS.filter(
-    (agent) => agent.id !== 'integrator',
+    (agent) => agent.id !== 'pm_final',
   );
 
   return (
     <details className="mt-3 rounded-panel border border-line bg-surface-2 px-3 py-2">
       <summary className="cursor-pointer text-[10px] font-medium text-muted">
-        議論ログ（企画・設計・実装・検証）
+        議論ログ（PM・SE・UI/UX・DB・QA）
       </summary>
       <div className="mt-2 max-h-80 space-y-3 overflow-y-auto border-t border-line pt-2">
         {intermediate.map((agent) => {

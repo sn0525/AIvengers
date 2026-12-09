@@ -60,11 +60,11 @@ function EmptyProject() {
 
 const EXPERT_KEYS: readonly WorkspaceConversationExpert[] = [
   'team',
-  'planner',
-  'architect',
-  'engineer',
-  'critic',
-  'integrator',
+  'pm',
+  'se',
+  'uiux',
+  'db',
+  'qa',
 ];
 
 function parseExpertKey(value: string | undefined): WorkspaceConversationExpert {
@@ -75,11 +75,11 @@ function parseExpertKey(value: string | undefined): WorkspaceConversationExpert 
 
 const REFERENCE_KEYS: readonly WorkspaceConversationExpert[] = [
   'team',
-  'planner',
-  'architect',
-  'engineer',
-  'critic',
-  'integrator',
+  'pm',
+  'se',
+  'uiux',
+  'db',
+  'qa',
 ];
 
 function parseReferenceKeys(

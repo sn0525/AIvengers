@@ -32,7 +32,7 @@ export type DisplayMessage = WorkspaceChatMessage & {
   sourceCount?: number;
 };
 
-const DEFAULT_EXPERT_ID = 'architect';
+const DEFAULT_EXPERT_ID = 'se';
 
 const TIME_FORMATTER = new Intl.DateTimeFormat('ja-JP', {
   hour: '2-digit',

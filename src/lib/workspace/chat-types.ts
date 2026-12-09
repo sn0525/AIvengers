@@ -7,11 +7,11 @@ export type WorkspaceConversationMode = 'project' | 'free';
 
 export type WorkspaceConversationExpert =
   | 'team'
-  | 'planner'
-  | 'architect'
-  | 'engineer'
-  | 'critic'
-  | 'integrator';
+  | 'pm'
+  | 'se'
+  | 'uiux'
+  | 'db'
+  | 'qa';
 
 export type WorkspaceConversation = {
   id: string;

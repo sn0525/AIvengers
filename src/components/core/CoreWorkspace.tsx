@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   WORKSPACE_AGENTS,
+  WORKSPACE_EXPERTS,
   WORKSPACE_AGENT_COLOR_CLASS,
   getWorkspaceAgent,
   type WorkspaceAgent,
@@ -82,7 +83,7 @@ function resolveAgent(expertId: string | null): WorkspaceAgent {
   if (expertId === 'general') return getWorkspaceAgent('general');
   return (
     WORKSPACE_AGENTS.find((agent) => agent.id === expertId) ??
-    getWorkspaceAgent('architect')
+    getWorkspaceAgent('se')
   );
 }
 
@@ -201,7 +202,7 @@ function ExpertTabs({
             5 体チーム
           </Link>
         </li>
-        {WORKSPACE_AGENTS.map((agent) => {
+        {WORKSPACE_EXPERTS.map((agent) => {
           const active = expertKey === agent.id;
           return (
             <li key={agent.id}>
@@ -278,7 +279,7 @@ function MobileTabs({
         >
           5 体チーム
         </Link>
-        {WORKSPACE_AGENTS.map((agent) => (
+        {WORKSPACE_EXPERTS.map((agent) => (
           <Link
             key={agent.id}
             href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert, mode, referenceKeys)}
@@ -313,7 +314,7 @@ function ReferenceSelector({
   const router = useRouter();
   const options = [
     { key: 'team' as const, label: '5 体チーム' },
-    ...WORKSPACE_AGENTS.map((agent) => ({
+    ...WORKSPACE_EXPERTS.map((agent) => ({
       key: agent.id as WorkspaceConversationExpert,
       label: `${agent.name} AI`,
     })),
@@ -595,7 +596,7 @@ function LiveAnswer({
 }) {
   const isTeam = expertKey === 'team';
   const agent = isTeam
-    ? getWorkspaceAgent('integrator')
+    ? getWorkspaceAgent('pm_final')
     : getWorkspaceAgent(expertKey);
   return (
     <article
@@ -715,7 +716,7 @@ export function CoreWorkspace({
   const chat = useChatStream({
     conversationId: conversation.id,
     projectId: context.project.id,
-    expertId: expertKey === 'team' ? 'architect' : expertKey,
+    expertId: expertKey === 'team' ? 'se' : expertKey,
     mode: expertKey === 'team' ? 'multi' : 'single',
     useRag: mode === 'project',
     referenceExpertKeys: referenceKeys,

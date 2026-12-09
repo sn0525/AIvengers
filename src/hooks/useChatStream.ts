@@ -266,7 +266,7 @@ export function useChatStream({
           status: finishStatus,
           runId: runIdLocal,
           messageId: messageIdLocal,
-          expertId: runModeLocal === 'multi' ? 'integrator' : expertId,
+          expertId: runModeLocal === 'multi' ? 'pm_final' : expertId,
           mode: runModeLocal,
           agents: finalAgents,
           content: contentLocal,
@@ -330,7 +330,7 @@ export function useChatStream({
             }
             if (
               runModeLocal === 'single' ||
-              event.data.expertId === 'integrator'
+              event.data.expertId === 'pm_final'
             ) {
               reasoningLocal += event.data.text;
               setReasoning(reasoningLocal);
@@ -345,7 +345,7 @@ export function useChatStream({
             }
             if (
               runModeLocal === 'single' ||
-              event.data.expertId === 'integrator'
+              event.data.expertId === 'pm_final'
             ) {
               contentLocal += event.data.text;
               setContent(contentLocal);

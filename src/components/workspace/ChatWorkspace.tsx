@@ -18,7 +18,7 @@ import {
 } from './ChatMessageView';
 import { ChatComposer } from './ChatComposer';
 
-const DEFAULT_EXPERT_ID = 'architect';
+const DEFAULT_EXPERT_ID = 'se';
 
 export function ChatWorkspace({
   context,
@@ -191,7 +191,7 @@ export function ChatWorkspace({
         conversationId: conversation.id,
         role: 'assistant',
         expertId:
-          chat.mode === 'multi' ? 'integrator' : selectedAgent.id,
+          chat.mode === 'multi' ? 'pm_final' : selectedAgent.id,
         content: chat.content,
         reasoning: chat.reasoning || null,
         tokensIn: 0,

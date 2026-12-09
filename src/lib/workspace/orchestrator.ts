@@ -13,11 +13,12 @@ import {
 import type { WorkspaceContext } from './repository';
 
 export const MULTI_AGENT_ORDER = [
-  'planner',
-  'architect',
-  'engineer',
-  'critic',
-  'integrator',
+  'pm',
+  'se',
+  'uiux',
+  'db',
+  'qa',
+  'pm_final',
 ] as const;
 
 export type WorkspaceAgentRunStatus = 'done' | 'failed' | 'skipped';
@@ -106,26 +107,29 @@ const PRIOR_AGENTS: Record<
   readonly WorkspaceAgentId[]
 > = {
   general: [],
-  planner: [],
-  architect: ['planner'],
-  engineer: ['planner', 'architect'],
-  critic: ['planner', 'architect', 'engineer'],
-  integrator: ['planner', 'architect', 'engineer', 'critic'],
+  pm: [],
+  se: ['pm'],
+  uiux: ['pm', 'se'],
+  db: ['pm', 'se', 'uiux'],
+  qa: ['pm', 'se', 'uiux', 'db'],
+  pm_final: ['pm', 'se', 'uiux', 'db', 'qa'],
 };
 
 const STAGE_INSTRUCTION: Record<WorkspaceAgentId, string> = {
   general:
     '汎用 AI として、ペルソナを付けずに簡潔に回答してください。',
-  planner:
-    '企画として、目的・利用者・価値・スコープ・成功条件・未確定事項を整理してください。前段の出力はありません。',
-  architect:
-    '企画の出力を踏まえ、構成・データ・API・非機能・代替案・リスクを設計してください。',
-  engineer:
-    '企画と設計の出力を踏まえ、変更点・実装順序・テスト・落とし穴を具体的な手順にしてください。',
-  critic:
-    '企画・設計・実装の3出力を検証してください。重大な指摘、中程度の指摘、問題なしと判断した点の順にまとめてください。失敗した段があれば、その旨も指摘に含めてください。',
-  integrator:
-    '企画・設計・実装・検証の4出力を1つの答えに統合してください。次の形式で1,200字以内にまとめてください。\n### 結論\n### 根拠\n### 対立と判断\n### 次にやること\n### 残るリスク\n失敗した専門 AI がある場合は、その段が失敗したことと、統合で補った内容を明記してください。',
+  pm:
+    'PM として、目的・利用者・スコープ・成功条件・優先順位・タスク・未確定事項を整理してください。前段の出力はありません。',
+  se:
+    'PM の出力を踏まえ、要件・システム構成・API・非機能・代替案・リスクを設計してください。',
+  uiux:
+    'PM と SE の出力を踏まえ、画面構成・導線・操作・フィードバック・アクセシビリティを検討してください。',
+  db:
+    'PM・SE・UI/UX の出力を踏まえ、データ構造・テーブル・制約・整合性・マイグレーション・性能を設計してください。',
+  qa:
+    'PM・SE・UI/UX・DB の出力を踏まえ、テスト方針・受入条件・異常系・境界値・回帰・非機能の確認方法を整理してください。失敗した段があれば指摘してください。',
+  pm_final:
+    'PM として、PM・SE・UI/UX・DB・QA の出力を1つの実行可能な答えに統合してください。次の形式で1,200字以内にまとめてください。\n### 結論\n### 根拠\n### 対立と判断\n### 決定事項\n### 次にやること\n### 残るリスク\n失敗した専門 AI がある場合は、その段が失敗したことと、統合で補った内容を明記してください。',
 };
 
 /**
@@ -283,7 +287,7 @@ export async function runWorkspaceAgents({
       for await (const chunk of streamChatCompletion(messages, {
         thinking: true,
         reasoningEffort: 'high',
-        maxTokens: agentId === 'integrator' ? 4096 : 2048,
+        maxTokens: agentId === 'pm_final' ? 4096 : 2048,
         signal,
       })) {
         if (signal?.aborted) {
@@ -371,10 +375,10 @@ export async function runWorkspaceAgents({
     }
   }
 
-  const integrator = results.find(
-    (result) => result.agentId === 'integrator',
+  const finalResult = results.find(
+    (result) => result.agentId === 'pm_final',
   );
-  if (!integrator) {
+  if (!finalResult) {
     throw new OrchestratorError(
       'ALL_AGENTS_FAILED',
       'すべての専門 AI が失敗しました',
@@ -383,13 +387,13 @@ export async function runWorkspaceAgents({
     );
   }
 
-  if (integrator.status === 'done' && integrator.content.trim().length > 0) {
-    return { results, final: integrator, usage };
+  if (finalResult.status === 'done' && finalResult.content.trim().length > 0) {
+    return { results, final: finalResult, usage };
   }
 
   const successfulPrior = results.filter(
     (result) =>
-      result.agentId !== 'integrator' &&
+      result.agentId !== 'pm_final' &&
       result.status === 'done' &&
       result.content.trim().length > 0,
   );
@@ -402,9 +406,9 @@ export async function runWorkspaceAgents({
       )
       .join('\n\n');
     const final: WorkspaceAgentRunResult = {
-      ...integrator,
+      ...finalResult,
       content: fallbackContent,
-      error: '統合 AI が失敗したため、完了した出力を結合しました',
+      error: 'PM（統合）が失敗したため、完了した出力を結合しました',
     };
     return { results, final, usage };
   }

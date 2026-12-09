@@ -41,25 +41,25 @@ describe('assignSessions', () => {
 
 describe('forcedSettings', () => {
   it('maps each condition to fixed mode/RAG/multi settings', () => {
-    expect(forcedSettings('A', 'architect')).toEqual({
+    expect(forcedSettings('A', 'se')).toEqual({
       mode: 'single',
       useRag: false,
       useMulti: false,
       expertId: 'general',
     });
-    expect(forcedSettings('B', 'architect')).toMatchObject({
+    expect(forcedSettings('B', 'se')).toMatchObject({
       mode: 'expert',
       useRag: false,
       useMulti: false,
-      expertId: 'architect',
+      expertId: 'se',
     });
-    expect(forcedSettings('C', 'architect')).toMatchObject({
+    expect(forcedSettings('C', 'se')).toMatchObject({
       mode: 'rag',
       useRag: true,
       useMulti: false,
-      expertId: 'architect',
+      expertId: 'se',
     });
-    expect(forcedSettings('D', 'architect')).toMatchObject({
+    expect(forcedSettings('D', 'se')).toMatchObject({
       mode: 'multi',
       useRag: true,
       useMulti: true,

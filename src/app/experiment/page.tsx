@@ -126,7 +126,7 @@ export default function ExperimentPage() {
   const chat = useChatStream({
     conversationId: conversationId ?? '',
     projectId,
-    expertId: 'architect',
+    expertId: 'se',
     mode: condition === 'D' ? 'multi' : 'single',
     useRag: condition === 'C' || condition === 'D',
     experimentSessionId: current?.id ?? null,
@@ -416,8 +416,8 @@ export default function ExperimentPage() {
       condition === 'A'
         ? 'general'
         : condition === 'D'
-          ? 'integrator'
-          : 'architect';
+          ? 'pm_final'
+          : 'se';
     setLines((previous) => [
       ...previous,
       {
@@ -456,8 +456,8 @@ export default function ExperimentPage() {
       condition === 'A'
         ? 'general'
         : condition === 'D'
-          ? 'integrator'
-          : 'architect';
+          ? 'pm_final'
+          : 'se';
     recordExperimentEvent(current.id, 'question_submitted', 'task', {
       promptLength: text.length,
       expertId,
