@@ -352,7 +352,14 @@ export function ResearchDashboard({
                         setRater('R1');
                       }}
                     >
-                      <td className="px-3 py-2 font-semibold">{session.participantCode}</td>
+                      <td className="px-3 py-2 font-semibold">
+                        {session.participantCode}
+                        {session.pilot ? (
+                          <span className="ml-1 rounded bg-amber-soft px-1 py-0.5 text-[9px] font-medium text-amber">
+                            予備
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="px-3 py-2">{session.condition}</td>
                       <td className="px-3 py-2">{session.taskNo}</td>
                       <td className="px-3 py-2">{session.status}</td>
@@ -415,7 +422,7 @@ export function ResearchDashboard({
                 ['引用', `${selected.citations} 件`],
                 ['カバレッジ', formatPercent(selected.coverage)],
                 ['SUS', selected.sus === null ? '—' : `${selected.sus}`],
-                ['外れ値', selected.excluded === 'yes' ? '除外' : '採用'],
+                ['区分', selected.pilot ? '予備（分析除外）' : selected.excluded === 'yes' ? '除外' : '採用'],
                 [
                   'R1 / R2',
                   `${selected.evaluations.R1?.total ?? '—'} / ${

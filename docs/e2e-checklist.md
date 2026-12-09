@@ -13,7 +13,7 @@ E2E 用 AI: mock DeepSeek（`DEEPSEEK_BASE_URL=http://127.0.0.1:4111/v1`）。�
 | E2E-02 | RAG ON → 引用チップ → 原文 | PASS | 引用チップ `[1]` をキーボードイベントで開き、`aria-pressed=true`、右パネルの原文表示を確認 |
 | E2E-03 | マルチ → 5 体の実行帯 → リロード | PASS | 統合回答、5 体の実行帯、議論ログを確認。リロード後も run_steps から復元 |
 | E2E-04 | 成果物保存 → /artifacts → 決定 D-xx → タスク分解 | PASS | 成果物・決定を保存。`/artifacts` で決定本文を編集（PATCH）。タスク分解 API が 3 チケットを返し、`ws_tickets` に保存してリロード後も復元されることを確認 |
-| E2E-05 | /experiment 1 セッション | PASS | P02 で同意→教示→開始→質問→リロード（残り時間・質問1/10・過去回答の再表示）→中断を確認。P02 は削除 |
+| E2E-05 | /experiment 1 セッション | PASS | 旧 P02（E2E 用の一時参加者）で同意→教示→開始→質問→リロード（残り時間・質問1/10・過去回答の再表示）→中断を確認。旧 P02 は削除済み |
 | E2E-06 | /research パスコード・CSV | PASS | `RESEARCH_PASSCODE=e2e-pass` で gate 表示、正しいコードで KPI 表示。CSV は未認証401 / 認証200 |
 | A11Y-01 | 保存・確認ダイアログ | PASS | 初期フォーカス（textarea / キャンセル）、Esc 閉じ、Tabトラップを実装。閉じた後にトリガーへフォーカス復帰することを確認 |
 | A11Y-02 | 右パネル・成果物タブ | PASS | `←` `→` `↑` `↓` `Home` `End` で移動し、`aria-selected` が追従 |
@@ -49,7 +49,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:3001/api/workspace/re
 - 実 DeepSeek API でのレイテンシ・引用の妥当性は、キーを設定して 1 回確認する。
 - 6 分タイマーの実時間満了は、実験前に 1 回（`started_at` を過去にした検証 DB で可）確認する。
 - タスク分解チケットは `ws_tickets` に保存される。保存済みチケットのリロード復元を確認済み。
-- 実験条件 A〜D の被験者内比較は、P01 の完了データと `/research` の CSV で確認済み。P01 は予備検証データとして保持する（正式データにする場合は UI で取り直す）。
+- 実験条件 A〜D の被験者内比較は、P01 の完了データと `/research` の CSV で確認済み。P01 は `is_pilot=true` の予備データとして保持し、P02 を正式被験者として作成済み。
 
 ## スクリーンショット
 

@@ -37,6 +37,7 @@ export type ResearchSession = {
   sus: number | null;
   evaluations: Partial<Record<'R1' | 'R2', ResearchEvaluation>>;
   rubricTotal: number | null;
+  pilot: boolean;
   excluded: 'yes' | 'no';
 };
 
@@ -72,6 +73,7 @@ type SessionRow = QueryResultRow & {
   status: string;
   started_at: Date | string | null;
   ended_at: Date | string | null;
+  is_pilot: boolean;
 };
 
 type AggregateRow = QueryResultRow & {
@@ -159,7 +161,8 @@ export async function getResearchData(): Promise<ResearchData> {
       query<SessionRow>(
         `SELECT s.id AS session_id, p.id AS participant_id,
                 p.code AS participant_code, s.position, s.condition,
-                s.task_no, s.status, s.started_at, s.ended_at
+                s.task_no, s.status, s.started_at, s.ended_at,
+                p.is_pilot
            FROM ws_experiment_sessions s
            JOIN ws_participants p ON p.id = s.participant_id
           ORDER BY p.code, s.position`,
@@ -255,7 +258,9 @@ export async function getResearchData(): Promise<ResearchData> {
       sus: round(susByParticipant.get(row.participant_id) ?? null, 1),
       evaluations,
       rubricTotal: round(average(totals), 1),
+      pilot: row.is_pilot,
       excluded:
+        row.is_pilot ||
         row.status !== 'completed' ||
         (durationSec !== null && durationSec > 600) ||
         questions === 0
@@ -264,13 +269,19 @@ export async function getResearchData(): Promise<ResearchData> {
     };
   });
 
+  const formalSessions = sessions.filter((session) => !session.pilot);
+  const formalParticipantIds = new Set(
+    formalSessions.map((session) => session.participantId),
+  );
 
   const conditions = (['A', 'B', 'C', 'D'] as const).map((condition) => {
-    const list = sessions.filter((session) => session.condition === condition);
+    const list = formalSessions.filter(
+      (session) => session.condition === condition,
+    );
     const valid = list.filter((session) => session.excluded === 'no');
     return {
       condition,
-      n: list.length,
+      n: valid.length,
       completed: list.filter((session) => session.status === 'completed').length,
       avgSeconds: round(
         average(
@@ -281,12 +292,12 @@ export async function getResearchData(): Promise<ResearchData> {
         1,
       ),
       questions:
-        round(average(list.map((session) => session.questions)), 1) ?? 0,
+        round(average(valid.map((session) => session.questions)), 1) ?? 0,
       citations:
-        round(average(list.map((session) => session.citations)), 1) ?? 0,
+        round(average(valid.map((session) => session.citations)), 1) ?? 0,
       coverage: round(
         average(
-          list
+          valid
             .map((session) => session.coverage)
             .filter((value): value is number => value !== null),
         ),
@@ -294,7 +305,7 @@ export async function getResearchData(): Promise<ResearchData> {
       ),
       rubric: round(
         average(
-          list
+          valid
             .map((session) => session.rubricTotal)
             .filter((value): value is number => value !== null),
         ),
@@ -306,8 +317,8 @@ export async function getResearchData(): Promise<ResearchData> {
   const validSessions = sessions.filter((session) => session.excluded === 'no');
   return {
     kpi: {
-      participants: new Set(sessions.map((session) => session.participantId)).size,
-      completedSessions: sessions.filter(
+      participants: formalParticipantIds.size,
+      completedSessions: formalSessions.filter(
         (session) => session.status === 'completed',
       ).length,
       avgDurationSec: round(
@@ -318,7 +329,14 @@ export async function getResearchData(): Promise<ResearchData> {
         ),
         1,
       ),
-      susAvg: round(average([...susByParticipant.values()]), 1),
+      susAvg: round(
+        average(
+          [...susByParticipant.entries()]
+            .filter(([participantId]) => formalParticipantIds.has(participantId))
+            .map(([, score]) => score),
+        ),
+        1,
+      ),
     },
     conditions,
     sessions,
@@ -341,6 +359,7 @@ export async function getResearchEventRows(): Promise<EventCsvRow[]> {
        FROM ws_experiment_events e
        JOIN ws_experiment_sessions s ON s.id = e.session_id
        JOIN ws_participants p ON p.id = s.participant_id
+      WHERE p.is_pilot = false
       ORDER BY p.code, s.position, e.occurred_at, e.id`,
   );
   return result.rows.map((row) => ({
