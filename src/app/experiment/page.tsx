@@ -15,6 +15,7 @@ import type { WorkspaceChatMessage } from '@/lib/workspace/chat-types';
 import {
   CONDITION_DESCRIPTION,
   CONDITION_LABEL,
+  QUESTION_HINTS,
   TASK_PROMPT,
   TASK_TITLE,
   type ExperimentCondition,
@@ -884,6 +885,31 @@ export default function ExperimentPage() {
                     )}
                   </div>
 
+
+                  <div className="border-t border-line bg-surface-2 px-3 py-2">
+                    <p className="text-[10px] font-semibold text-muted">
+                      質問のヒント（クリックで入力。全条件で同じヒントです）
+                    </p>
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {QUESTION_HINTS[current.taskNo].map((hint) => (
+                        <button
+                          key={hint}
+                          type="button"
+                          onClick={() => setInput(hint)}
+                          disabled={
+                            chat.isStreaming ||
+                            questionCount >= MAX_QUESTIONS
+                          }
+                          className="rounded border border-line bg-surface px-2 py-1 text-left text-[10px] text-ink-2 hover:border-blue hover:text-blue-ink disabled:cursor-not-allowed disabled:text-faint"
+                        >
+                          {hint}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-[9px] text-muted">
+                      AI から質問してくることはありません。まず 1 つ選んで、送ってみてください。
+                    </p>
+                  </div>
 
                   <form
                     className="border-t border-line p-3"

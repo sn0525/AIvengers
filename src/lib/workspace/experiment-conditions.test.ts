@@ -3,6 +3,7 @@ import {
   assignSessions,
   CONDITION_ROWS,
   forcedSettings,
+  QUESTION_HINTS,
   TASK_ROWS,
 } from './experiment-conditions';
 
@@ -26,6 +27,15 @@ describe('assignSessions', () => {
   it('rejects an invalid orderIndex', () => {
     expect(() => assignSessions(-1)).toThrow();
     expect(() => assignSessions(4)).toThrow();
+  });
+
+  it('provides three question hints for every task', () => {
+    for (const taskNo of [1, 2, 3, 4] as const) {
+      expect(QUESTION_HINTS[taskNo]).toHaveLength(3);
+      for (const hint of QUESTION_HINTS[taskNo]) {
+        expect(hint.length).toBeGreaterThan(0);
+      }
+    }
   });
 });
 

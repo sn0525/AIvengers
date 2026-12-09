@@ -49,6 +49,29 @@ export const TASK_PROMPT: Record<ExperimentTaskNo, string> = {
   4: '実装手順を5ステップで書き、各ステップの完了条件を付けてください。',
 };
 
+export const QUESTION_HINTS: Record<ExperimentTaskNo, readonly string[]> = {
+  1: [
+    '実装前に決めるべき点は？',
+    '注文確定の例外は？',
+    '在庫・決済・通知の順序は？',
+  ],
+  2: [
+    '引当タイミングの案を比較して',
+    '決済失敗時に在庫はどうなる？',
+    '整合性を保つ条件は？',
+  ],
+  3: [
+    '障害・セキュリティ・運用のリスクは？',
+    '対策と監視方法は？',
+    '復旧手順は？',
+  ],
+  4: [
+    '実装手順を5ステップで',
+    '各ステップの完了条件は？',
+    'テストで確認することは？',
+  ],
+};
+
 export type ForcedConditionSettings = {
   mode: 'single' | 'expert' | 'rag' | 'multi';
   useRag: boolean;
