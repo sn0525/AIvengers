@@ -5,6 +5,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Clock, Loader2, LogOut, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/workspace/ConfirmDialog';
+import { SkipLink } from '@/components/workspace/SkipLink';
 import {
   useChatStream,
   type ChatFinishResult,
@@ -622,7 +623,8 @@ export default function ExperimentPage() {
   );
 
   return (
-    <main className="min-h-dvh bg-paper text-ink">
+    <main id="experiment-main" tabIndex={-1} className="min-h-dvh bg-paper text-ink">
+      <SkipLink href="#experiment-main" />
       {header}
       {step === 'code' && (
         <section className="mx-auto max-w-xl px-4 py-16">
@@ -752,7 +754,10 @@ export default function ExperimentPage() {
 
 
       {step === 'task' && detail && current && (
-        <section className="mx-auto max-w-6xl px-4 py-5">
+        <section
+          aria-busy={busy || chat.isStreaming}
+          className="mx-auto max-w-6xl px-4 py-5"
+        >
           <div className="grid gap-4 lg:grid-cols-[170px_minmax(0,1fr)_230px]">
             <aside className="hidden lg:block">
               <h2 className="text-xs font-semibold text-muted">進行</h2>

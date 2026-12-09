@@ -1,10 +1,11 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Bookmark, CheckSquare, ListChecks } from 'lucide-react';
 import type { WorkspaceArtifact } from '@/lib/workspace/artifacts-repository';
 import type { WorkspaceDecisionRecord } from '@/lib/workspace/decisions-repository';
 import { cn } from '@/lib/utils/cn';
+import { nextTabIndex } from '@/lib/utils/tabs';
 import { ArtifactPanel } from './ArtifactPanel';
 import { DecisionPanel } from './DecisionPanel';
 import { TaskWorkspace, type TaskSource } from './TaskWorkspace';
@@ -33,6 +34,22 @@ export function ArtifactsWorkspace({
   initialMessageId?: string;
 }) {
   const [tab, setTab] = useState<ArtifactTab>(initialTab);
+  const tabRefs = useRef<Record<ArtifactTab, HTMLButtonElement | null>>({
+    artifacts: null,
+    decisions: null,
+    tasks: null,
+  });
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    const next = nextTabIndex(event.key, index, TABS.length);
+    if (next === null) return;
+    event.preventDefault();
+    const nextTab = TABS[next].id;
+    setTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  };
 
   return (
     <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6">
@@ -50,18 +67,23 @@ export function ArtifactsWorkspace({
         aria-label="成果物画面の表示"
         className="mt-4 flex flex-wrap items-center gap-1 border-b border-line"
       >
-        {TABS.map((item) => {
+        {TABS.map((item, index) => {
           const Icon = item.icon;
           const selected = tab === item.id;
           return (
             <button
               key={item.id}
+              ref={(element) => {
+                tabRefs.current[item.id] = element;
+              }}
               type="button"
               role="tab"
               aria-selected={selected}
               aria-controls={`artifacts-panel-${item.id}`}
               id={`artifacts-tab-${item.id}`}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setTab(item.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={cn(
                 'inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-[10px] font-medium transition-colors',
                 selected
@@ -80,6 +102,7 @@ export function ArtifactsWorkspace({
         role="tabpanel"
         id={`artifacts-panel-${tab}`}
         aria-labelledby={`artifacts-tab-${tab}`}
+        tabIndex={0}
         className="mt-4"
       >
         {tab === 'artifacts' ? (

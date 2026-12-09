@@ -178,10 +178,13 @@ export function ResearchDashboard({
     }`;
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">
+    <div
+      aria-busy={saving || creating}
+      className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6"
+    >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">研究ダッシュボード</h1>
+          <h2 className="text-xl font-bold">研究ダッシュボード</h2>
           <p className="mt-1 text-xs text-muted">
             被験者 {data.kpi.participants} 名 / セッション {data.sessions.length} 件
           </p>

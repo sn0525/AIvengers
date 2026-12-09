@@ -1,65 +1,173 @@
 # AIvengers
 
-複数の専門AIによるシステム開発学習支援システム（卒業研究）
+複数の専門 AI と設計を検討する卒業研究用ワークスペースです。単一 AI / マルチエージェント / RAG（引用）を切り替え、回答を成果物・決定事項・タスクに再利用できます。被験者実験（条件 A〜D）と研究ダッシュボードも含みます。
 
-## メンバー（でか☆つよ）
+- ログインはありません。`http://localhost:3000` を開けば利用できます。
+- 画面: `/` 対話、`/library` 資料、`/artifacts` 成果物・決定・タスク、`/experiment` 実験、`/research` 研究ダッシュボード、`/experiment/legacy` 旧ログ確認
+- 研究用の質問本文・回答本文は、イベント payload と研究 CSV に保存しません。
 
-| 名前 | 役割 | 対応する専門AI | GitHub |
-|---|---|---|---|
-| 永田 真之将 | リーダー / 進行管理 | PM AI | sn0525 |
-| 山口 丈一郎 | 設計・AI連携 | SE AI | JOuoww |
-| 大久保 杜亮 | データ設計 | DB AI | ookubo0001 |
-| 河野 彩名 | 画面設計・テスト | UI/UX AI ＋ QA AI | Banana1657 |
+## 1. 必要なもの
 
-## 開発環境
+- Node.js **24.22.2**（Volta 推奨。`.nvmrc` は `24`）
+- npm
+- Docker Desktop（PostgreSQL 17 + pgvector）
+- 空きポート: 3000（アプリ）、5433（DB）
 
-- Node.js **24.22.2**（Voltaで固定。`.nvmrc` は `24`）
-- Next.js 16.4.5 / React 19.3.0 / TypeScript 5
-- Tailwind CSS 4 / ESLint 9
-- PostgreSQL 17 + pgvector（Docker Compose）
-- 詳細：[docs/setup.md](docs/setup.md)
+## 2. セットアップ
 
-## ブランチ運用
-
-| ブランチ | 用途 | 直接push |
-|---|---|---|
-| `main` | 統合ブランチ。常に動く状態を保つ | ❌ 禁止 |
-| 個人ブランチ | 各自の作業場所（`永田` `大久保` `kawano` `JO`） | ✅ 可 |
-| `fix/*` / `docs/*` | 一時的な修正・ドキュメント | ✅ 可 |
-
-### 開発の流れ
-
-1. `main` を最新にする（`git checkout main && git pull`）
-2. 自分のブランチに切り替えて main を取り込む（`git merge origin/main`）
-3. 作業してコミット
-4. 個人ブランチを push する
-5. `main` へ **Pull Request** を出す
-6. **他の1人以上がレビュー**してからマージ
-
-### PRのルール
-
-- マージ前に `npm run build` が通ることを確認する
-- 関連するチケット番号を本文に書く（例：`#1770`）
-- **PRは作った日にレビュー依頼を出す**（放置しない）
-- 修正後の再レビューを省略しない（`CHANGES_REQUESTED` のままマージしない）
-
-## データベース
-
-PostgreSQL 17 + pgvector を Docker Compose で起動します。起動手順と確認方法は [docs/setup.md](docs/setup.md) を参照してください。
-
-> `docker-compose.yml` と `.env.example` は #1774 で main に統合済みです。
-
-## コミットメッセージ
-
-```
-feat: 新機能の追加
-fix: 不具合の修正
-docs: ドキュメントのみの変更
-chore: 設定・ツール類の変更
+```bash
+git clone https://github.com/sn0525/AIvengers.git
+cd AIvengers
+npm install
+cp .env.example .env
+docker compose up -d
+docker compose ps          # healthy を待つ
+npm run db:migrate
+npm run db:seed:workspace
+npm run db:reindex:workspace
+npm run dev
 ```
 
-## 触ってはいけないもの
+`db:reindex:workspace` は初回に埋め込みモデル（multilingual-e5-small）をダウンロードするため、数分かかることがあります。ネットワークが弱い場合は `EMBEDDING_PROVIDER=none` で語彙検索に退避できます（引用の質は下がります）。
 
-- `.env` / `.env.local`（APIキーなどの秘密情報）
-- `node_modules/`（コミットしない）
-- `package-lock.json` の無関係な差分
+### 環境変数
+
+`.env`（DB 用。コミットしない）:
+
+```dotenv
+POSTGRES_USER=aivengers
+POSTGRES_PASSWORD=aivengers_dev_pw
+POSTGRES_DB=aivengers
+DB_PORT=5433
+DATABASE_URL=postgresql://aivengers:aivengers_dev_pw@localhost:5433/aivengers
+```
+
+`.env.local`（AI キー。コミットしない）:
+
+```dotenv
+DEEPSEEK_API_KEY=your_api_key_here
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_TIMEOUT_MS=30000
+DEEPSEEK_MAX_RETRIES=1
+EMBEDDING_PROVIDER=local
+EMBEDDING_MODEL=Xenova/multilingual-e5-small
+EMBEDDING_DIM=384
+# 任意: 設定すると /research と研究 API が簡易パスコード保護になる
+RESEARCH_PASSCODE=change-me
+```
+
+- 秘密は `.env.local` のみ。`NEXT_PUBLIC_` は付けない。
+- キーが無い場合も画面は動き、AI 送信時だけエラーになります。
+- `RESEARCH_PASSCODE` を設定した場合、`/research?passcode=...` で開きます。
+
+## 3. 主なコマンド
+
+| コマンド | 用途 |
+|---|---|
+| `npm run dev` | 開発サーバー |
+| `npm run check` | 型検査 + ESLint + Vitest |
+| `npm test` | 単体テストのみ |
+| `npm run build` | 本番ビルド |
+| `npm run start` | 本番起動（実験本番はこちら） |
+| `npm run db:migrate` | `db/migrations` を適用 |
+| `npm run db:check` | DB 接続・テーブル確認 |
+| `npm run db:seed:workspace` | プロジェクト・工程・資料・決定のシード |
+| `npm run db:reindex:workspace` | 資料のチャンク・埋め込み再作成 |
+| `npm run eval:rag` | RAG の hit@6 評価 |
+
+健康確認:
+
+```bash
+curl -s http://localhost:3000/api/v1/health
+curl -s http://localhost:3000/api/workspace/health
+```
+
+## 4. 実験の手順（被験者実験）
+
+1. `npm run build && npm run start` で起動する（実験中は `next dev` を使わない）。
+2. `pg_dump` でバックアップを取る。
+3. `/research` を開き「被験者を追加」で `P01` からコードを発行する。既存コードは 409 になる。
+4. 被験者にコードを渡し、`/experiment` でコード入力 → 同意 → 教示 → 4 課題（各 6 分）→ SUS を実施してもらう。
+5. 各課題の質問は 10 回まで。時間切れは自動保存。リロードしても残り時間と質問回数はサーバーから復元される。
+6. 終了後、`/research` で KPI・条件別比較・セッション一覧・ルーブリック（R1/R2）を確認する。
+7. 「イベント CSV」「セッション要約 CSV」をダウンロードする。UTF-8 BOM / CRLF 付きで、本文は含まない。
+8. 実験後は `pg_dump` と CSV を 2 か所に保存する。
+
+条件はサーバーがセッションの `condition` から強制します（A=汎用単一 / B=専門単一 / C=専門単一+RAG / D=マルチ+RAG）。クライアントから mode や RAG を変えても上書きされます。
+
+### データの削除・P01 の扱い
+
+**現在の検証用 DB には P01 の完了データが残っています。** デモや受け入れ確認で P01 を消さないでください。実実験を新しく始める場合は、P01 を残したまま P02 以降を発行するか、別 DB を使ってください。
+
+検証データを消してよい場合だけ、トランザクションで実行します（P01 も消えます）:
+
+```sql
+BEGIN;
+DELETE FROM ws_conversations WHERE experiment_session_id IS NOT NULL;
+DELETE FROM ws_participants;
+COMMIT;
+```
+
+会話だけを消す場合（イベント・SUS・評価は残す）は `/experiment` の終了画面の「会話履歴を削除する」または
+`POST /api/workspace/experiment/sessions/{id}/purge` を使います。DB 全体を消す `docker compose down -v` は通常使いません。
+
+## 5. デモ用 3 分シナリオ
+
+**準備（開始前）**: DB・アプリ起動、`/research` に P01 のデータ、資料 `order-system-spec.md` が準備完了であることを確認。ネットワーク切断に備えて、回答済み会話を 1 つ開いておく。
+
+1. **0:00–0:30** `/` を開く。左の工程、中央の会話、右の根拠パネル、上部の「マルチ」「RAG」を見せる。
+2. **0:30–1:20** 「注文確定の例外処理で、仕様の抜けは？」と送信。マルチ + RAG のまま、5 体の実行帯と統合回答を見せる。
+3. **1:20–1:50** 回答内の引用 `[1]` を押す。右パネルの原文・カバレッジ・根拠なし表示を説明する。
+4. **1:50–2:20** 「決定にする」→ 本文を確認して保存。右パネルの決定タブに `D-xx` が出ることを見せる。
+5. **2:20–2:40** `/experiment` を開き、条件・残り時間・質問回数・イベント記録の方針を説明する（実験データは触らない）。
+6. **2:40–3:00** `/research` を開き、KPI・条件別比較・SUS・CSV を見せる。「本文は保存せず、数値だけを記録している」と説明する。
+
+## 6. アクセシビリティとキーボード操作
+
+- 主要画面の先頭に「本文へスキップ」がある（Tab → Enter）。
+- ダイアログ（保存・決定・確認）は開くと初期フォーカスが入り、Tab / Shift+Tab が内側で循環し、Esc で閉じ、閉じると元のボタンへ戻る。
+- 右パネルと成果物画面のタブは `←` `→` `↑` `↓` `Home` `End` で移動できる。
+- 質問 → 引用チップ → 「決定にする」→ 保存 → 決定タブ、までキーボードのみで操作できる。
+- 実行中はチャット領域と入力欄に `aria-busy`、状態は `aria-live` で通知する。
+- モバイル 390px では左上・右上のパネルボタンで 3 ペインをドロワー表示する。
+
+## 7. 既知の制約
+
+- P01 は API 通しの予備検証データです。events 24 件は 6 種 × 4 セッションで、同意・SUS・終了の UI イベントを含みません。正式データに含める場合は、UI で 1 周取り直してください。
+- タスク分解のチケットはクライアント状態のみで、DB には保存されません（成果物・決定は保存されます）。
+- 実験画面のリロード復元は残り時間・質問回数・会話 ID・過去の回答まで対応しています（DB のメッセージから復元）。
+- 埋め込みは初回にモデルをダウンロードします。オフライン時は `EMBEDDING_PROVIDER=none` の語彙検索になります。
+- 条件 C/D の引用は、回答に `[n]` が付いた場合だけ表示されます。引用が無い場合は「根拠なし」です。
+- `RESEARCH_PASSCODE` は簡易ゲートです。本番で強固な認証が必要な場合はリバースプロキシ等で保護してください。
+- 実験の 6 分タイマーはサーバーの `started_at` 基準ですが、クライアント時計の極端なずれは完全には補正できません。
+- 添付ボタンは未実装（P5' の範囲外）です。
+
+## 8. E2E・受入
+
+- 手動 E2E の結果: [docs/e2e-checklist.md](docs/e2e-checklist.md)
+- 受入の詳細: [docs/Aivengers_卒業研究設計書.md](docs/Aivengers_卒業研究設計書.md) §12.6
+- スクリーンショット: [docs/screenshots/](docs/screenshots/)
+- 受入コマンド:
+
+```bash
+npm run check
+npm run build
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/v1/health
+```
+
+## 9. トラブルシューティング
+
+| 症状 | 対処 |
+|---|---|
+| DB に接続できない | `docker compose ps`、`.env` の `DATABASE_URL`、ポート 5433 |
+| 埋め込みで落ちる | `npm run db:reindex:workspace`、`EMBEDDING_PROVIDER=none` |
+| SSE が一括表示される | 本番ビルドで確認。プロキシのバッファリングを無効化 |
+| 実験の残り時間がずれる | サーバーの `started_at` を確認。端末の時刻を自動同期 |
+| 参加者コードが 409 | 既存コード。`/research` で次のコードを発行 |
+| CSV が文字化け | UTF-8 BOM 付き。Excel でそのまま開く |
+| `/research` がパスコード画面 | `.env.local` の `RESEARCH_PASSCODE` と `?passcode=` を確認 |
+
+## 10. ライセンス・メンバー
+
+卒業研究「でか☆つよ」の成果物です。メンバーと役割はリポジトリの履歴を参照してください。

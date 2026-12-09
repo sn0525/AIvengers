@@ -233,7 +233,10 @@ export function LibraryWorkspace({
   };
 
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6">
+    <div
+      aria-busy={busy}
+      className="mx-auto w-full max-w-[1400px] px-4 py-5 sm:px-6"
+    >
       <div className="flex flex-wrap items-start gap-3">
         <div>
           <h2 className="text-[18px] font-bold text-ink">資料ライブラリ</h2>

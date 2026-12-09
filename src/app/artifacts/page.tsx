@@ -1,5 +1,6 @@
 import { connection } from 'next/server';
 import { ArtifactsWorkspace } from '@/components/workspace/ArtifactsWorkspace';
+import { SkipLink } from '@/components/workspace/SkipLink';
 import { WorkspacePageHeader } from '@/components/workspace/WorkspacePageHeader';
 import type { TaskSource } from '@/components/workspace/TaskWorkspace';
 import { listArtifacts } from '@/lib/workspace/artifacts-repository';
@@ -63,13 +64,14 @@ export default async function ArtifactsPage({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-paper text-ink">
+    <div className="relative flex min-h-dvh flex-col bg-paper text-ink">
+      <SkipLink href="#artifacts-main" />
       <WorkspacePageHeader
         current="artifacts"
         title="成果物・決定事項"
         description="対話から生まれた資産を編集・再利用します"
       />
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      <main id="artifacts-main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto">
         <ArtifactsWorkspace
           initialArtifacts={artifacts}
           initialDecisions={decisions}

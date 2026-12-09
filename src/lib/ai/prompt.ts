@@ -56,7 +56,7 @@ export function buildSystemPrompt(input: PromptInput): string {
   const parts: string[] = [];
 
   parts.push(
-    `あなたはAivengersの「${input.specialist.name}」です。学習者と一緒にシステム開発を進めます。`,
+    `あなたはAIvengersの「${input.specialist.name}」です。学習者と一緒にシステム開発を進めます。`,
   );
   if (input.specialist.roleDescription) {
     parts.push(`【役割】${input.specialist.roleDescription}`);

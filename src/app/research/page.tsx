@@ -1,5 +1,6 @@
 import { connection } from 'next/server';
 import { ResearchDashboard } from '@/components/workspace/ResearchDashboard';
+import { SkipLink } from '@/components/workspace/SkipLink';
 import { WorkspacePageHeader } from '@/components/workspace/WorkspacePageHeader';
 import { isResearchAuthorized } from '@/lib/workspace/research-auth';
 import { getResearchData } from '@/lib/workspace/research-repository';
@@ -10,19 +11,20 @@ export const metadata = {
 
 function PasscodeGate({ invalid }: { invalid: boolean }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-paper text-ink">
+    <div className="relative flex min-h-dvh flex-col bg-paper text-ink">
+      <SkipLink href="#research-main" />
       <WorkspacePageHeader
         current="research"
         title="研究ダッシュボード"
         description="実験者専用の集計画面です"
       />
-      <main className="flex flex-1 items-center justify-center px-4 py-10">
+      <main id="research-main" tabIndex={-1} className="flex flex-1 items-center justify-center px-4 py-10">
         <form
           method="get"
           action="/research"
           className="w-full max-w-sm rounded-lg border border-line bg-surface p-5"
         >
-          <h1 className="text-base font-semibold">パスコード</h1>
+          <h2 className="text-base font-semibold">パスコード</h2>
           <p className="mt-2 text-xs leading-5 text-muted">
             研究ダッシュボードは実験者専用です。環境変数 RESEARCH_PASSCODE の値を入力してください。
           </p>
@@ -66,13 +68,14 @@ export default async function ResearchPage({
   }
   const data = await getResearchData();
   return (
-    <div className="flex min-h-dvh flex-col bg-paper text-ink">
+    <div className="relative flex min-h-dvh flex-col bg-paper text-ink">
+      <SkipLink href="#research-main" />
       <WorkspacePageHeader
         current="research"
         title="研究ダッシュボード"
         description="被験者実験の進行・集計・ルーブリック・CSV"
       />
-      <main className="min-h-0 flex-1 overflow-y-auto">
+      <main id="research-main" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto">
         <ResearchDashboard data={data} passcode={params.passcode ?? ''} />
       </main>
     </div>

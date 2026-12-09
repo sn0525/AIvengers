@@ -340,6 +340,7 @@ export async function getOrCreateConversation(
       `SELECT id, project_id, title, condition, created_at, updated_at
          FROM ws_conversations
         WHERE project_id = $1
+          AND experiment_session_id IS NULL
         ORDER BY updated_at DESC, id DESC
         LIMIT 1`,
       [projectId],

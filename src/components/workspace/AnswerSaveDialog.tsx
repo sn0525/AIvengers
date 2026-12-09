@@ -4,6 +4,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Loader2, X } from 'lucide-react';
+import { useFocusTrap } from '@/hooks/useFocusTrap';
 import type { WorkspaceArtifactKind } from '@/lib/workspace/artifacts-repository';
 import type { WorkspaceDecisionStatus } from '@/lib/workspace/decisions';
 import { cn } from '@/lib/utils/cn';
@@ -77,6 +78,12 @@ export function AnswerSaveDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const dialogRef = useFocusTrap({
+    open: true,
+    onClose: () => {
+      if (!busy) onClose();
+    },
+  });
 
   const handleSave = async () => {
     if (mode === 'artifact' && !title.trim()) {
@@ -143,9 +150,12 @@ export function AnswerSaveDialog({
       role="presentation"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="answer-save-title"
+        aria-busy={busy}
+        tabIndex={-1}
         className="w-full max-w-lg rounded-card border border-line bg-surface p-4 shadow-pop"
       >
         <div className="flex items-center gap-2">
@@ -155,8 +165,9 @@ export function AnswerSaveDialog({
           <button
             type="button"
             onClick={onClose}
+            disabled={busy}
             aria-label="閉じる"
-            className="ml-auto rounded-button p-1 text-muted hover:bg-surface-2 hover:text-ink-2"
+            className="ml-auto rounded-button p-1 text-muted hover:bg-surface-2 hover:text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
           >
             <X size={14} aria-hidden="true" />
           </button>
@@ -190,11 +201,11 @@ export function AnswerSaveDialog({
                 <label className="mt-4 block text-[10px] font-medium text-ink-2">
                   タイトル
                   <input
-                    autoFocus
+                    data-autofocus
                     value={title}
                     onChange={(event) => setTitle(event.target.value)}
                     maxLength={200}
-                    className="mt-1 block w-full rounded-button border border-line bg-surface px-2.5 py-1.5 text-[12px] text-ink focus:border-blue focus:outline-none"
+                    className="mt-1 block w-full rounded-button border border-line bg-surface px-2.5 py-1.5 text-[12px] text-ink focus:border-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-blue/40"
                   />
                 </label>
                 <label className="mt-3 block text-[10px] font-medium text-ink-2">
@@ -225,11 +236,11 @@ export function AnswerSaveDialog({
                 <label className="mt-3 block text-[10px] font-medium text-ink-2">
                   本文
                   <textarea
-                    autoFocus
+                    data-autofocus
                     value={body}
                     onChange={(event) => setBody(event.target.value)}
                     rows={6}
-                    className="mt-1 block w-full resize-y rounded-button border border-line bg-surface px-2.5 py-2 text-[12px] leading-[1.8] text-ink focus:border-blue focus:outline-none"
+                    className="mt-1 block w-full resize-y rounded-button border border-line bg-surface px-2.5 py-2 text-[12px] leading-[1.8] text-ink focus:border-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-blue/40"
                   />
                 </label>
                 <label className="mt-3 block text-[10px] font-medium text-ink-2">
@@ -284,6 +295,7 @@ export function AnswerSaveDialog({
                   busy ||
                   (mode === 'artifact' ? !title.trim() : !body.trim())
                 }
+                aria-busy={busy}
                 className={cn(
                   'inline-flex items-center gap-1.5 rounded-button bg-blue px-3 py-1.5 text-[10px] font-medium text-surface hover:bg-blue-ink',
                   'disabled:cursor-not-allowed disabled:bg-line-2 disabled:text-faint',

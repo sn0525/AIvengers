@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { WorkspaceCitation } from "@/lib/workspace/rag-types";
 import type {
@@ -8,7 +8,11 @@ import type {
   WorkspaceContextDecision,
 } from "@/lib/workspace/repository";
 import { cn } from "@/lib/utils/cn";
+import { nextTabIndex } from "@/lib/utils/tabs";
 import { useWorkspaceAnswer } from "./WorkspaceAnswerProvider";
+
+type ContextTab = "evidence" | "artifacts" | "decisions";
+const CONTEXT_TABS: ContextTab[] = ["evidence", "artifacts", "decisions"];
 
 const DECISION_STATUS_CLASS: Record<
   WorkspaceContextDecision["status"],
@@ -85,9 +89,23 @@ export function ContextPanel({
   const { answer, activeMarker } = useWorkspaceAnswer();
   const citations = answer?.citations ?? [];
   const coverage = answer?.coverage ?? null;
-  const [tab, setTab] = useState<'evidence' | 'artifacts' | 'decisions'>(
-    'evidence',
-  );
+  const [tab, setTab] = useState<ContextTab>('evidence');
+  const tabRefs = useRef<Record<ContextTab, HTMLButtonElement | null>>({
+    evidence: null,
+    artifacts: null,
+    decisions: null,
+  });
+  const handleTabKeyDown = (
+    event: React.KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    const next = nextTabIndex(event.key, index, CONTEXT_TABS.length);
+    if (next === null) return;
+    event.preventDefault();
+    const nextTab = CONTEXT_TABS[next];
+    setTab(nextTab);
+    tabRefs.current[nextTab]?.focus();
+  };
 
   useEffect(() => {
     if (activeMarker === null) return;
@@ -128,12 +146,17 @@ export function ContextPanel({
         className="flex shrink-0 items-center gap-1 border-b border-line px-3 py-2.5"
       >
         <button
+          ref={(element) => {
+            tabRefs.current.evidence = element;
+          }}
           type="button"
           role="tab"
           id="context-tab-evidence"
           aria-selected={tab === "evidence"}
           aria-controls="context-evidence-panel"
+          tabIndex={tab === "evidence" ? 0 : -1}
           onClick={() => setTab("evidence")}
+          onKeyDown={(event) => handleTabKeyDown(event, 0)}
           className={cn(
             "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
             tab === "evidence"
@@ -145,12 +168,17 @@ export function ContextPanel({
           <span className="font-mono text-[9px]">{citations.length}</span>
         </button>
         <button
+          ref={(element) => {
+            tabRefs.current.artifacts = element;
+          }}
           type="button"
           role="tab"
           id="context-tab-artifacts"
           aria-selected={tab === "artifacts"}
           aria-controls="context-artifacts-panel"
+          tabIndex={tab === "artifacts" ? 0 : -1}
           onClick={() => setTab("artifacts")}
+          onKeyDown={(event) => handleTabKeyDown(event, 1)}
           className={cn(
             "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
             tab === "artifacts"
@@ -161,12 +189,17 @@ export function ContextPanel({
           成果物
         </button>
         <button
+          ref={(element) => {
+            tabRefs.current.decisions = element;
+          }}
           type="button"
           role="tab"
           id="context-tab-decisions"
           aria-selected={tab === "decisions"}
           aria-controls="context-decisions-panel"
+          tabIndex={tab === "decisions" ? 0 : -1}
           onClick={() => setTab("decisions")}
+          onKeyDown={(event) => handleTabKeyDown(event, 2)}
           className={cn(
             "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
             tab === "decisions"

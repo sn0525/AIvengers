@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { Loader2, Plus } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Loader2, Pencil, Plus } from 'lucide-react';
 import type { WorkspaceDecisionRecord } from '@/lib/workspace/decisions-repository';
 import {
   nextDecisionCode,
@@ -54,6 +54,10 @@ export function DecisionPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editBody, setEditBody] = useState('');
+  const [editRationale, setEditRationale] = useState('');
+  const editRef = useRef<HTMLTextAreaElement>(null);
 
   const handleCreate = async () => {
     if (!body.trim()) {
@@ -148,8 +152,68 @@ export function DecisionPanel({
     }
   };
 
+  const startEditing = (decision: WorkspaceDecisionRecord) => {
+    setEditingId(decision.id);
+    setEditBody(decision.body);
+    setEditRationale(decision.rationale);
+    setError(null);
+    setNotice(null);
+    requestAnimationFrame(() => editRef.current?.focus());
+  };
+
+  const cancelEditing = () => {
+    setEditingId(null);
+    setEditBody('');
+    setEditRationale('');
+  };
+
+  const handleUpdate = async (decision: WorkspaceDecisionRecord) => {
+    if (!editBody.trim()) {
+      setError('本文を入力してください');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(
+        `/api/workspace/decisions/${decision.id}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            body: editBody.trim(),
+            rationale: editRationale.trim(),
+          }),
+        },
+      );
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        setError(readErrorMessage(payload, '決定事項を更新できませんでした'));
+        return;
+      }
+      const updated =
+        typeof payload === 'object' && payload !== null
+          ? (payload as { decision?: WorkspaceDecisionRecord }).decision
+          : undefined;
+      if (!updated) {
+        setError('決定事項の応答を読み取れませんでした');
+        return;
+      }
+      setDecisions((current) =>
+        current.map((item) => (item.id === updated.id ? updated : item)),
+      );
+      setNotice(`${updated.code} を更新しました`);
+      cancelEditing();
+    } catch {
+      setError('決定事項を更新できませんでした');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
-    <div>
+    <div aria-busy={busy}>
       {error ? (
         <div
           role="alert"
@@ -277,18 +341,84 @@ export function DecisionPanel({
                     ),
                   )}
                 </select>
+                {editingId !== decision.id ? (
+                  <button
+                    type="button"
+                    onClick={() => startEditing(decision)}
+                    disabled={busy}
+                    aria-label={`${decision.code} の本文を編集`}
+                    className="inline-flex items-center gap-1 rounded-button border border-line bg-surface px-2 py-1 text-[9px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
+                  >
+                    <Pencil size={10} aria-hidden="true" />
+                    編集
+                  </button>
+                ) : null}
               </div>
-              <p
-                className="mt-2 line-clamp-6 whitespace-pre-wrap text-[12px] leading-[1.8] text-ink-2"
-                title={decision.body}
-              >
-                {decision.body}
-              </p>
-              {decision.rationale ? (
-                <p className="mt-1 text-[10px] leading-[1.7] text-muted">
-                  理由: {decision.rationale}
-                </p>
-              ) : null}
+              {editingId === decision.id ? (
+                <div className="mt-2 space-y-2">
+                  <label className="block text-[10px] font-medium text-ink-2">
+                    本文
+                    <textarea
+                      ref={editRef}
+                      value={editBody}
+                      onChange={(event) => setEditBody(event.target.value)}
+                      rows={4}
+                      disabled={busy}
+                      className="mt-1 block w-full resize-y rounded-button border border-line bg-surface px-2.5 py-2 text-[12px] leading-[1.8] text-ink focus:border-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-blue/40 disabled:cursor-not-allowed"
+                    />
+                  </label>
+                  <label className="block text-[10px] font-medium text-ink-2">
+                    理由
+                    <textarea
+                      value={editRationale}
+                      onChange={(event) => setEditRationale(event.target.value)}
+                      rows={2}
+                      disabled={busy}
+                      className="mt-1 block w-full resize-y rounded-button border border-line bg-surface px-2.5 py-2 text-[12px] text-ink focus:border-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-blue/40 disabled:cursor-not-allowed"
+                    />
+                  </label>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={cancelEditing}
+                      disabled={busy}
+                      className="rounded-button border border-line bg-surface px-3 py-1 text-[10px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
+                    >
+                      キャンセル
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleUpdate(decision)}
+                      disabled={busy || !editBody.trim()}
+                      aria-busy={busy}
+                      className="inline-flex items-center gap-1 rounded-button bg-blue px-3 py-1 text-[10px] font-medium text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:bg-line-2 disabled:text-faint"
+                    >
+                      {busy ? (
+                        <Loader2
+                          size={11}
+                          className="animate-spin"
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      保存
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p
+                    className="mt-2 line-clamp-6 whitespace-pre-wrap text-[12px] leading-[1.8] text-ink-2"
+                    title={decision.body}
+                  >
+                    {decision.body}
+                  </p>
+                  {decision.rationale ? (
+                    <p className="mt-1 text-[10px] leading-[1.7] text-muted">
+                      理由: {decision.rationale}
+                    </p>
+                  ) : null}
+                </>
+              )}
             </li>
           ))}
         </ul>
