@@ -49,7 +49,7 @@ curl -s -o /dev/null -w "%{http_code}\n" "http://localhost:3001/api/workspace/re
 - 実 DeepSeek API でのレイテンシ・引用の妥当性は、キーを設定して 1 回確認する。
 - 6 分タイマーの実時間満了は、実験前に 1 回（`started_at` を過去にした検証 DB で可）確認する。
 - タスク分解チケットは `ws_tickets` に保存される。保存済みチケットのリロード復元を確認済み。
-- 実験条件 A〜D の被験者内比較は、P01 の完了データと `/research` の CSV で確認済み。P01〜P04 は `is_pilot=true` の予備として保持し、P05 を正式被験者として作成済み。
+- 実験条件 A〜D の被験者内比較は、P01 の完了データと `/research` の CSV で確認済み。P01〜P04 は `is_pilot=true` の予備として保持し、P05 を正式被験者として実施済み。次の正式被験者は P06。
 
 ## スクリーンショット
 
