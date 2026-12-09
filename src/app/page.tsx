@@ -133,6 +133,7 @@ export default async function Home({
   const initialMessages = await listMessages(conversation.id);
   return (
     <CoreWorkspace
+      key={conversation.id}
       projects={projects}
       context={context}
       conversation={conversation}
