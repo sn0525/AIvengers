@@ -45,17 +45,29 @@ function formatDate(value: string): string {
 function SourceCard({
   citation,
   active,
+  onSelect,
 }: {
   citation: WorkspaceCitation;
   active: boolean;
+  onSelect: (marker: number) => void;
 }) {
   return (
     <article
       id={`citation-card-${citation.marker}`}
+      role="button"
+      tabIndex={0}
+      aria-label={`引用 ${citation.marker} を回答内に表示`}
       aria-current={active ? "true" : undefined}
+      onClick={() => onSelect(citation.marker)}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onSelect(citation.marker);
+        }
+      }}
       className={cn(
-        "rounded-panel border bg-surface-2 p-3 transition-colors",
-        active ? "border-blue ring-2 ring-blue/20" : "border-line",
+        "cursor-pointer rounded-panel border bg-surface-2 p-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue/40",
+        active ? "border-blue ring-2 ring-blue/20" : "border-line hover:border-blue/60",
       )}
     >
       <div className="flex items-start gap-2">
@@ -77,6 +89,9 @@ function SourceCard({
       <p className="mt-2 whitespace-pre-wrap border-l-2 border-line-2 pl-2 text-[11px] leading-[1.8] text-ink-2">
         {citation.quote || "原文を表示できません"}
       </p>
+      <p className="mt-2 text-right text-[9px] text-blue-ink">
+        回答内の [{citation.marker}] を表示 →
+      </p>
     </article>
   );
 }
@@ -86,7 +101,7 @@ export function ContextPanel({
 }: {
   context: WorkspaceContext | null;
 }) {
-  const { answer, activeMarker } = useWorkspaceAnswer();
+  const { answer, activeMarker, selectCitation } = useWorkspaceAnswer();
   const citations = answer?.citations ?? [];
   const coverage = answer?.coverage ?? null;
   const [tab, setTab] = useState<ContextTab>('evidence');
@@ -114,6 +129,15 @@ export function ContextPanel({
     );
     element?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [activeMarker, answer]);
+
+  const focusCitation = (marker: number) => {
+    selectCitation(marker);
+    requestAnimationFrame(() => {
+      document
+        .getElementById(`citation-chip-${marker}`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
+  };
 
   if (!context) {
     return (
@@ -158,7 +182,7 @@ export function ContextPanel({
           onClick={() => setTab("evidence")}
           onKeyDown={(event) => handleTabKeyDown(event, 0)}
           className={cn(
-            "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
+            "inline-flex cursor-pointer items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
             tab === "evidence"
               ? "bg-blue-soft text-blue-ink"
               : "text-muted hover:bg-surface-2",
@@ -180,7 +204,7 @@ export function ContextPanel({
           onClick={() => setTab("artifacts")}
           onKeyDown={(event) => handleTabKeyDown(event, 1)}
           className={cn(
-            "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
+            "inline-flex cursor-pointer items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
             tab === "artifacts"
               ? "bg-blue-soft text-blue-ink"
               : "text-muted hover:bg-surface-2",
@@ -201,7 +225,7 @@ export function ContextPanel({
           onClick={() => setTab("decisions")}
           onKeyDown={(event) => handleTabKeyDown(event, 2)}
           className={cn(
-            "inline-flex items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
+            "inline-flex cursor-pointer items-center gap-1 rounded-button px-2.5 py-1 text-[10px] font-medium",
             tab === "decisions"
               ? "bg-blue-soft text-blue-ink"
               : "text-muted hover:bg-surface-2",
@@ -270,6 +294,7 @@ export function ContextPanel({
                 <SourceCard
                   citation={citation}
                   active={activeMarker === citation.marker}
+                  onSelect={focusCitation}
                 />
               </li>
             ))}
