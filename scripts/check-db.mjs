@@ -37,6 +37,23 @@ try {
     "artifacts",
     "shared_context",
     "event_logs",
+    "ws_projects",
+    "ws_steps",
+    "ws_documents",
+    "ws_chunks",
+    "ws_conversations",
+    "ws_messages",
+    "ws_runs",
+    "ws_run_steps",
+    "ws_citations",
+    "ws_artifacts",
+    "ws_decisions",
+    "ws_tickets",
+    "ws_participants",
+    "ws_experiment_sessions",
+    "ws_experiment_events",
+    "ws_sus_responses",
+    "ws_evaluations",
     "schema_migrations",
   ]) {
     const row = await one("SELECT to_regclass($1) AS name", [`public.${table}`]);
@@ -44,9 +61,48 @@ try {
     console.log(`OK table: ${table}`);
   }
 
-  // マイグレーション（0001〜0011）
+  // マイグレーション（0012 以降）。将来の追加で壊れないよう下限で確認する。
   const migrations = await one("SELECT count(*)::int AS n FROM schema_migrations");
-  expect("migrations", migrations.n, 11);
+  if (migrations.n < 17) {
+    throw new Error(`migrations: expected >= 17, got ${migrations.n}`);
+  }
+  console.log(`OK migrations: ${migrations.n} (>= 17)`);
+
+  const migration12 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0012_workspace_core.sql"],
+  );
+  expect("0012 workspace core", migration12.n, 1);
+
+  const migration13 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0013_workspace_tickets.sql"],
+  );
+  expect("0013 workspace tickets", migration13.n, 1);
+
+  const migration14 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0014_workspace_pilot_flag.sql"],
+  );
+  expect("0014 workspace pilot flag", migration14.n, 1);
+
+  const migration15 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0015_workspace_conversation_expert.sql"],
+  );
+  expect("0015 conversation expert", migration15.n, 1);
+
+  const migration16 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0016_workspace_conversation_recent.sql"],
+  );
+  expect("0016 conversation recent", migration16.n, 1);
+
+  const migration17 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0017_workspace_team_roles.sql"],
+  );
+  expect("0017 team roles", migration17.n, 1);
 
   // seed の主要データ
   const user = await one(

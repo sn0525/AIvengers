@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# local embedding model cache
+/.cache/
+
 # next.js
 /.next/
 /out/

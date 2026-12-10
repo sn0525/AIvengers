@@ -1,26 +1,100 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+@theme {
+  /* 背景 */
+  --color-paper: #f6f6fb;
+  --color-rail: #ffffff;
+  --color-surface: #ffffff;
+  --color-surface-2: #f7f7fc;
+
+  /* 文字 */
+  --color-ink: #17181c;
+  --color-ink-2: #3c3f46;
+  --color-muted: #6b6f76; /* 本文の補助。AA を満たす */
+  --color-faint: #9b9ea5; /* 装飾・ラベルのみ。本文に使わない */
+
+  /* 線 */
+  --color-line: #e6e7ef;
+  --color-line-2: #d9dbe8;
+
+  /* アクセント */
+  --color-blue: #4f46e5;
+  --color-blue-ink: #3730a3;
+  --color-blue-soft: #eef0ff;
+  --color-teal: #0e7c66;
+  --color-teal-soft: #e8f5f1;
+  --color-amber: #b45309;
+  --color-amber-soft: #fdf3e3;
+  --color-rose: #be3455;
+  --color-rose-soft: #fcedf0;
+  --color-violet: #6d45d8;
+  --color-violet-soft: #f1ecfe;
+
+  /* 専門 AI */
+  --color-expert-planner: #b45309;
+  --color-expert-architect: #2f5bff;
+  --color-expert-engineer: #6d45d8;
+  --color-expert-critic: #be3455;
+  --color-expert-integrator: #0e7c66;
+
+  /* 書体 */
+  --font-sans: "Hiragino Sans", "Hiragino Kaku Gothic ProN", -apple-system,
+    "Segoe UI", "Noto Sans JP", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* 角丸 */
+  --radius-chip: 6px;
+  --radius-button: 8px;
+  --radius-panel: 10px;
+  --radius-card: 14px;
+  --radius-dialog: 16px;
+
+  /* 影 */
+  --shadow-card: 0 1px 2px rgb(23 24 28 / 0.04),
+    0 10px 30px -22px rgb(23 24 28 / 0.3);
+  --shadow-pop: 0 12px 40px -16px rgb(23 24 28 / 0.28);
+
+  /* モーション */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+  --duration-slow: 240ms;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+@layer base {
+  html {
+    background-color: var(--color-paper);
+    color-scheme: light;
+  }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+  body {
+    min-height: 100%;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    line-height: 1.9;
+    text-rendering: optimizeLegibility;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-blue-soft);
+    color: var(--color-blue-ink);
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

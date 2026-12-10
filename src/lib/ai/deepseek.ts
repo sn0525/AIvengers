@@ -36,6 +36,35 @@ type DeepSeekConfig = {
   maxRetries: number;
 };
 
+export type ReasoningEffort = 'low' | 'high' | 'max';
+
+export type ChatOptions = {
+  temperature?: number;
+  maxTokens?: number;
+  thinking?: boolean;
+  reasoningEffort?: ReasoningEffort;
+};
+
+export type StreamChatOptions = ChatOptions & {
+  signal?: AbortSignal;
+};
+
+function thinkingRequestOptions(
+  options: ChatOptions,
+): Record<string, unknown> {
+  if (options.thinking === undefined && options.reasoningEffort === undefined) {
+    return {};
+  }
+  return {
+    ...(options.thinking !== undefined
+      ? { thinking: { type: options.thinking ? 'enabled' : 'disabled' } }
+      : {}),
+    ...(options.reasoningEffort !== undefined
+      ? { reasoning_effort: options.reasoningEffort }
+      : {}),
+  };
+}
+
 const PLACEHOLDER_API_KEYS = new Set([
   'your_api_key_here',
   'APIキー入力',
@@ -149,19 +178,21 @@ async function httpError(response: Response): Promise<AiError> {
 
 function timeoutSignal(timeoutMs: number): {
   signal: AbortSignal;
+  abort: () => void;
   clear: () => void;
 } {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   return {
     signal: controller.signal,
+    abort: () => controller.abort(),
     clear: () => clearTimeout(timer),
   };
 }
 
 export async function chatCompletion(
   messages: ChatMessage[],
-  options: { temperature?: number; maxTokens?: number } = {},
+  options: ChatOptions = {},
 ): Promise<AiResult> {
   const config = getDeepSeekConfig();
   let lastError: unknown = null;
@@ -182,6 +213,7 @@ export async function chatCompletion(
           stream: false,
           temperature: options.temperature ?? 0.3,
           max_tokens: options.maxTokens ?? 2048,
+          ...thinkingRequestOptions(options),
         }),
         signal,
       });
@@ -272,15 +304,25 @@ export async function chatCompletion(
 
 export type StreamChunk = {
   delta?: string;
+  reasoning?: string;
   usage?: Omit<AiUsage, 'latencyMs'>;
 };
 
 export async function* streamChatCompletion(
   messages: ChatMessage[],
-  options: { temperature?: number; maxTokens?: number } = {},
+  options: StreamChatOptions = {},
 ): AsyncGenerator<StreamChunk> {
   const config = getDeepSeekConfig();
-  const { signal, clear } = timeoutSignal(config.timeoutMs);
+  const { signal, abort, clear } = timeoutSignal(config.timeoutMs);
+  const onExternalAbort = () => abort();
+  if (options.signal) {
+    if (options.signal.aborted) {
+      abort();
+    } else {
+      options.signal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+  const thinking = thinkingRequestOptions(options);
 
   try {
     const response = await fetch(`${config.baseUrl}/chat/completions`, {
@@ -295,6 +337,10 @@ export async function* streamChatCompletion(
         stream: true,
         temperature: options.temperature ?? 0.3,
         max_tokens: options.maxTokens ?? 2048,
+        ...thinking,
+        ...(Object.keys(thinking).length > 0
+          ? { stream_options: { include_usage: true } }
+          : {}),
       }),
       signal,
     });
@@ -333,7 +379,9 @@ export async function* streamChatCompletion(
           if (!payload) continue;
 
           let json: {
-            choices?: Array<{ delta?: { content?: unknown } }>;
+            choices?: Array<{
+              delta?: { content?: unknown; reasoning_content?: unknown };
+            }>;
             usage?: {
               prompt_tokens?: unknown;
               completion_tokens?: unknown;
@@ -351,8 +399,16 @@ export async function* streamChatCompletion(
           }
 
           const delta = json.choices?.[0]?.delta?.content;
+          const reasoning = json.choices?.[0]?.delta?.reasoning_content;
+          const chunk: StreamChunk = {};
           if (typeof delta === 'string' && delta.length > 0) {
-            yield { delta };
+            chunk.delta = delta;
+          }
+          if (typeof reasoning === 'string' && reasoning.length > 0) {
+            chunk.reasoning = reasoning;
+          }
+          if (chunk.delta !== undefined || chunk.reasoning !== undefined) {
+            yield chunk;
           }
           if (json.usage) {
             yield {
@@ -393,6 +449,7 @@ export async function* streamChatCompletion(
       true,
     );
   } finally {
+    options.signal?.removeEventListener('abort', onExternalAbort);
     clear();
   }
 }
