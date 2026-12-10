@@ -1,0 +1,76 @@
+{
+  "cases": [
+    {
+      "id": "Q01",
+      "question": "在庫の引当はいつ行う？",
+      "expectedKeywords": ["引当", "決済成功後", "在庫"],
+      "expectedHeading": "4.4 在庫"
+    },
+    {
+      "id": "Q02",
+      "question": "決済に失敗した注文はどうなる？",
+      "expectedKeywords": ["決済失敗", "未払い", "再試行"],
+      "expectedHeading": "4.3 注文確定"
+    },
+    {
+      "id": "Q03",
+      "question": "送料が無料になる条件は？",
+      "expectedKeywords": ["5,000円", "送料", "無料"],
+      "expectedHeading": "4.6 出荷"
+    },
+    {
+      "id": "Q04",
+      "question": "返品できる期限は？",
+      "expectedKeywords": ["30日以内", "返品", "未使用"],
+      "expectedHeading": "4.7 返品"
+    },
+    {
+      "id": "Q05",
+      "question": "消費税率と計算のタイミングは？",
+      "expectedKeywords": ["10%", "消費税", "決済時"],
+      "expectedHeading": "4.5 決済"
+    },
+    {
+      "id": "Q06",
+      "question": "管理画面で価格を変更できるのは誰？",
+      "expectedKeywords": ["管理者", "価格", "権限"],
+      "expectedHeading": "4.9 管理画面"
+    },
+    {
+      "id": "Q07",
+      "question": "カートは何日間保持される？",
+      "expectedKeywords": ["7日間", "カート", "保持"],
+      "expectedHeading": "4.2 カート"
+    },
+    {
+      "id": "Q08",
+      "question": "注文番号の形式は？",
+      "expectedKeywords": ["ORD-YYYYMMDD-XXXX", "注文番号", "連番"],
+      "expectedHeading": "4.3 注文確定"
+    },
+    {
+      "id": "Q09",
+      "question": "想定される同時接続数は？",
+      "expectedKeywords": ["100", "同時接続", "可用性"],
+      "expectedHeading": "5. 非機能要件"
+    },
+    {
+      "id": "Q10",
+      "question": "個人情報として何を保存する？",
+      "expectedKeywords": ["氏名", "住所", "電話番号", "メールアドレス"],
+      "expectedHeading": "5. 非機能要件"
+    },
+    {
+      "id": "Q11",
+      "question": "3Dセキュアには対応している？",
+      "expectedKeywords": ["3Dセキュア", "クレジットカード", "対応"],
+      "expectedHeading": "4.5 決済"
+    },
+    {
+      "id": "Q12",
+      "question": "部分返品のとき送料はどうなる？",
+      "expectedKeywords": ["部分返品", "送料", "再計算"],
+      "expectedHeading": "4.7 返品"
+    }
+  ]
+}
