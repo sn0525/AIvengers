@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AiError, streamChatCompletion } from '@/lib/ai/deepseek';
+import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 import type { ChatMessage } from '@/lib/ai/types';
 import { getWorkspaceContext } from '@/lib/workspace/repository';
 import { getMessageForProject } from '@/lib/workspace/chat-repository';
@@ -57,6 +58,7 @@ export async function POST(request: Request) {
     return jsonError(400, 'VALIDATION_ERROR', 'messageId が必要です');
   }
 
+  await initializeStoredApiKey();
   const context = await getWorkspaceContext();
   if (!context) {
     return jsonError(404, 'NOT_FOUND', 'プロジェクトが見つかりません');

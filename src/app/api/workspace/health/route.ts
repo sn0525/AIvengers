@@ -1,6 +1,7 @@
 import { connection, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { isDeepSeekConfigured } from '@/lib/ai/deepseek';
+import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 
 const DB_CHECK_TIMEOUT_MS = 1500;
 
@@ -31,6 +32,7 @@ export async function GET() {
   }
 
   const latencyMs = Date.now() - startedAt;
+  await initializeStoredApiKey();
   const configured = isDeepSeekConfigured();
   const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
 

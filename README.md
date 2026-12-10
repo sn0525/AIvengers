@@ -27,6 +27,16 @@ PM / SE / UI-UX / DB / QA の 5 体と設計を検討する卒業研究用ワー
 - 作成後は開発室へ移動
 - 資料はまだ 0 件なので、必要に応じて `/library` から追加
 
+### AI 接続設定
+
+- `/settings/ai` から DeepSeek API キーを設定
+- キーはブラウザに保存せず、サーバー側で暗号化して `ws_app_settings` に保存
+- 画面には末尾 4 文字だけを表示
+- `.env.local` のキーがある場合はフォールバックとして使用
+- **localhost からのみ**設定可能。公開 URL では変更できない
+- `APP_ENCRYPTION_KEY` 未設定のローカル環境では `.data/ai-settings.key` を自動生成
+- キーは `localStorage` に保存しない
+
 ### プロジェクトの編集・削除
 
 - 開発室右上の歯車、またはプロジェクトカードの歯車から `/projects/[id]/settings` を開く

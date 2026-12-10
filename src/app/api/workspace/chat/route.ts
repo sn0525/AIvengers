@@ -39,6 +39,7 @@ import {
   toChatMessages,
 } from '@/lib/workspace/prompts';
 import { getWorkspaceContext } from '@/lib/workspace/repository';
+import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 import {
   OrchestratorError,
   runWorkspaceAgents,
@@ -189,6 +190,7 @@ export async function POST(request: Request) {
     return jsonError(400, 'VALIDATION_ERROR', '入力内容を確認してください');
   }
   const input = parsed.data;
+  await initializeStoredApiKey();
 
   let context;
   try {
