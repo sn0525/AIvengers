@@ -1,65 +1,272 @@
 # AIvengers
 
-複数の専門AIによるシステム開発学習支援システム（卒業研究）
+PM / SE / UI-UX / DB / QA の 5 体と設計を検討する卒業研究用ワークスペースです。
 
-## メンバー（でか☆つよ）
+通常画面を、プロジェクト一覧 → 開発室の 2 画面構成にしました。
 
-| 名前 | 役割 | 対応する専門AI | GitHub |
-|---|---|---|---|
-| 永田 真之将 | リーダー / 進行管理 | PM AI | sn0525 |
-| 山口 丈一郎 | 設計・AI連携 | SE AI | JOuoww |
-| 大久保 杜亮 | データ設計 | DB AI | ookubo0001 |
-| 河野 彩名 | 画面設計・テスト | UI/UX AI ＋ QA AI | Banana1657 |
+- **`/`**: プロジェクト一覧（カード、進捗、担当 AI）
+- **`/projects/[id]`**: 開発室（左にプロジェクト / 専門 AI タブ、中央に会話、右に進行状況と成果物）
+- **`/notes`**: 設計メモ
 
-## 開発環境
+紫を基調にした左ナビゲーション、プロジェクトカード、右ステータスパネルを追加しています。
 
-- Node.js **24.22.2**（Voltaで固定。`.nvmrc` は `24`）
-- Next.js 16.4.5 / React 19.3.0 / TypeScript 5
-- Tailwind CSS 4 / ESLint 9
-- PostgreSQL 17 + pgvector（Docker Compose）
-- 詳細：[docs/setup.md](docs/setup.md)
+現在の開発室（Phase 2a）は、次の 4 機能に絞っています。
 
-## ブランチ運用
+1. **5 体チームレビュー**（PM / SE / UI-UX / DB / QA。PM は進行と統合を兼ねる）
+2. **専門 AI との個別会話**（左タブで切り替え）
+3. **RAG 引用**（資料に基づくモードで ON / 自由に発想モードで OFF。デフォルトは自由）
+4. **設計メモ**（回答を保存・一覧）
 
-| ブランチ | 用途 | 直接push |
-|---|---|---|
-| `main` | 統合ブランチ。常に動く状態を保つ | ❌ 禁止 |
-| 個人ブランチ | 各自の作業場所（`永田` `大久保` `kawano` `JO`） | ✅ 可 |
-| `fix/*` / `docs/*` | 一時的な修正・ドキュメント | ✅ 可 |
+プロジェクトタブと専門 AI タブを左に置き、**プロジェクト × 相談相手ごとに会話を分離**しています。会話は `ws_conversations.expert_key` で管理します（`team` / `pm` / `se` / `uiux` / `db` / `qa`）。
 
-### 開発の流れ
+### プロジェクトの作成
 
-1. `main` を最新にする（`git checkout main && git pull`）
-2. 自分のブランチに切り替えて main を取り込む（`git merge origin/main`）
-3. 作業してコミット
-4. 個人ブランチを push する
-5. `main` へ **Pull Request** を出す
-6. **他の1人以上がレビュー**してからマージ
+- `/` の「新規プロジェクト作成」から名前と概要を入力
+- プロジェクトと 5 工程を自動作成
+- 最初の工程「背景整理」が active
+- 作成後は開発室へ移動
+- 資料はまだ 0 件なので、必要に応じて `/library` から追加
 
-### PRのルール
+### AI 接続設定
 
-- マージ前に `npm run build` が通ることを確認する
-- 関連するチケット番号を本文に書く（例：`#1770`）
-- **PRは作った日にレビュー依頼を出す**（放置しない）
-- 修正後の再レビューを省略しない（`CHANGES_REQUESTED` のままマージしない）
+- `/settings/ai` から DeepSeek API キーを設定
+- キーはブラウザに保存せず、サーバー側で暗号化して `ws_app_settings` に保存
+- 画面には末尾 4 文字だけを表示
+- `.env.local` のキーがある場合はフォールバックとして使用
+- **localhost からのみ**設定可能。公開 URL では変更できない
+- `APP_ENCRYPTION_KEY` 未設定のローカル環境では `.data/ai-settings.key` を自動生成
+- キーは `localStorage` に保存しない
 
-## データベース
+### プロジェクトの編集・削除
 
-PostgreSQL 17 + pgvector を Docker Compose で起動します。起動手順と確認方法は [docs/setup.md](docs/setup.md) を参照してください。
+- 開発室右上の歯車、またはプロジェクトカードの歯車から `/projects/[id]/settings` を開く
+- プロジェクト名・概要を編集
+- プロジェクトを削除（確認ダイアログあり）
+- 削除すると、そのプロジェクトの会話・資料・決定事項・成果物・工程も削除される
 
-> `docker-compose.yml` と `.env.example` は #1774 で main に統合済みです。
+### 会話の管理
 
-## コミットメッセージ
+- 「新しい会話」で、選択中の専門 AI の新しいスレッドを作成
+- 「履歴」から過去の会話を選択
+- 会話を切り替えると、その AI の会話だけを表示
+- 最新の会話がデフォルト
 
+### 画面の改善
+
+- 右パネルに「次の一手」を追加
+- モード名を「資料に基づく / 自由に発想」に変更
+- 参照中の AI をチップで常時表示
+- 押せない検索・通知を非表示
+- 本文と主要ラベルの文字サイズを拡大
+
+左タブはスクロールに追従します。専門 AI ごとに複数の会話を持て、切り替え時は `updated_at` が最新の会話を表示します。会話参照も各専門 AI の最新会話を使います。
+
+### チームの実行順
+
+```text
+PM（目的・スコープ・タスク）
+  → SE（要件・設計）
+  → UI/UX（画面・体験）
+  → DB（データ・DB 設計）
+  → QA（テスト・品質）
+  → PM（統合・決定・次アクション）
 ```
-feat: 新機能の追加
-fix: 不具合の修正
-docs: ドキュメントのみの変更
-chore: 設定・ツール類の変更
+
+専門 AI は 5 体ですが、PM が最初と最後の 2 回実行されるため、API 呼び出しは 6 回です。
+
+### 自由に発想 / 資料に基づくモード
+
+- **自由に発想**（デフォルト）: RAG なし。新しい企画・別案を歓迎する
+- **資料に基づく**: プロジェクト資料を RAG で参照。既存資料・決定との差分を示し、変更提案として扱う
+
+### 他の専門 AI の会話を参照
+
+各会話の「参照する会話」から、5 体チームや他の専門 AI を選べます。参照されるのは直近 6 メッセージまでで、**参考情報**として扱います。現在の会話と矛盾する場合は、現在の会話を優先します。
+
+- ログインはありません。`http://localhost:3000` を開けば利用できます。
+- 通常画面: `/`（プロジェクト一覧）、`/projects/[id]`（開発室）、`/notes`（設計メモ）
+- 上級機能: `/library` 資料、`/artifacts` 成果物・決定・タスク、`/experiment` 実験、`/research` 研究ダッシュボード
+- `/` の左ナビゲーションからプロジェクト一覧・AI 共同開発・成果物データベース・設計メモに移動できます。AI エージェント会議室とマイルストーンは「準備中」です。
+
+上級機能は通常画面のナビゲーションには出していません。Phase 2a では使わなくて構いません。
+- 研究用の質問本文・回答本文は、イベント payload と研究 CSV に保存しません。
+
+## 1. 必要なもの
+
+- Node.js **24.22.2**（Volta 推奨。`.nvmrc` は `24`）
+- npm
+- Docker Desktop（PostgreSQL 17 + pgvector）
+- 空きポート: 3000（アプリ）、5433（DB）
+
+## 2. セットアップ
+
+```bash
+git clone https://github.com/sn0525/AIvengers.git
+cd AIvengers
+npm install
+cp .env.example .env
+docker compose up -d
+docker compose ps          # healthy を待つ
+npm run db:migrate
+npm run db:seed:workspace
+npm run db:reindex:workspace
+npm run dev
 ```
 
-## 触ってはいけないもの
+`db:reindex:workspace` は初回に埋め込みモデル（multilingual-e5-small）をダウンロードするため、数分かかることがあります。ネットワークが弱い場合は `EMBEDDING_PROVIDER=none` で語彙検索に退避できます（引用の質は下がります）。
 
-- `.env` / `.env.local`（APIキーなどの秘密情報）
-- `node_modules/`（コミットしない）
-- `package-lock.json` の無関係な差分
+### 環境変数
+
+`.env`（DB 用。コミットしない）:
+
+```dotenv
+POSTGRES_USER=aivengers
+POSTGRES_PASSWORD=aivengers_dev_pw
+POSTGRES_DB=aivengers
+DB_PORT=5433
+DATABASE_URL=postgresql://aivengers:aivengers_dev_pw@localhost:5433/aivengers
+```
+
+`.env.local`（AI キー。コミットしない）:
+
+```dotenv
+DEEPSEEK_API_KEY=your_api_key_here
+DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
+DEEPSEEK_MODEL=deepseek-flash
+DEEPSEEK_TIMEOUT_MS=30000
+DEEPSEEK_MAX_RETRIES=1
+EMBEDDING_PROVIDER=local
+EMBEDDING_MODEL=Xenova/multilingual-e5-small
+EMBEDDING_DIM=384
+# 任意: 設定すると /research と研究 API が簡易パスコード保護になる
+RESEARCH_PASSCODE=change-me
+```
+
+- 秘密は `.env.local` のみ。`NEXT_PUBLIC_` は付けない。
+- キーが無い場合も画面は動き、AI 送信時だけエラーになります。
+- `RESEARCH_PASSCODE` を設定した場合、`/research?passcode=...` で開きます。
+
+## 3. 主なコマンド
+
+| コマンド | 用途 |
+|---|---|
+| `npm run dev` | 開発サーバー |
+| `npm run check` | 型検査 + ESLint + Vitest |
+| `npm test` | 単体テストのみ |
+| `npm run build` | 本番ビルド |
+| `npm run start` | 本番起動（実験本番はこちら） |
+| `npm run db:migrate` | `db/migrations` を適用 |
+| `npm run db:check` | DB 接続・テーブル確認 |
+| `npm run db:seed:workspace` | プロジェクト・工程・資料・決定のシード |
+| `npm run db:reindex:workspace` | 資料のチャンク・埋め込み再作成 |
+| `npm run eval:rag` | RAG の hit@6 評価 |
+
+健康確認:
+
+```bash
+curl -s http://localhost:3000/api/v1/health
+curl -s http://localhost:3000/api/workspace/health
+```
+
+## 4. 実験の手順（被験者実験）
+
+1. `npm run build && npm run start` で起動する（実験中は `next dev` を使わない）。
+2. `pg_dump` でバックアップを取る。
+3. `/research` を開き「被験者を追加」でコードを発行する。既存コードは 409 になる。
+   現在は **P05 を正式被験者として実施済み**（P01〜P04 は予備／画面確認）。次の正式被験者は P06 以降になる。
+4. 被験者にコードを渡し、`/experiment` でコード入力 → 同意 → 教示 → 4 課題（各 6 分）→ SUS を実施してもらう。
+5. 各課題の質問は 10 回まで。時間切れは自動保存。リロードしても残り時間・質問回数・過去の回答はサーバーから復元される。
+6. 終了後、`/research` で KPI・条件別比較・セッション一覧・ルーブリック（R1/R2）を確認する。
+7. 「イベント CSV」「セッション要約 CSV」をダウンロードする。UTF-8 BOM / CRLF 付きで、本文は含まない。
+8. 実験後は `pg_dump` と CSV を 2 か所に保存する。
+
+条件はサーバーがセッションの `condition` から強制します（A=汎用単一 / B=専門単一 / C=専門単一+RAG / D=マルチ+RAG）。クライアントから mode や RAG を変えても上書きされます。
+
+### データの削除・P01 の扱い
+
+**現在の検証用 DB には P01〜P04（すべて予備・`is_pilot=true`）と P05（正式・実施済み）が残っています。** P01〜P04 は KPI・条件別集計・events CSV から自動で除外され、summary CSV では `excluded=yes` になります。
+
+- P01: API 通しの予備。events 24 件（同意・SUS・終了イベントなし）
+- P02: 画面確認の予備。4 セッションを完走したが質問・回答イベントなし、SUS 10.00
+- P03: 画面確認の予備。4 セッション中 1 つが aborted、3 つが completed。質問 3 件、SUS 7.50
+- P04: 画面確認の予備。4 セッション完了だが C のみ質問 0、SUS 5.00、イベント欠落
+- P05: 正式 1 人目。4 セッション完了、各 1 質問・1 回答、SUS 5.00、引用 4 件。`instruction_viewed` / `sus_started` / `session_end` は旧プロセスのため欠落
+
+P05 は正式データとして採用し、欠落イベントは制約として記録します。次の正式被験者は P06 です。P06 の実施前にサーバーを再起動し、イベントが揃うことを確認してください。
+
+検証データを消してよい場合だけ、トランザクションで実行します（P01 も消えます）:
+
+```sql
+BEGIN;
+DELETE FROM ws_conversations WHERE experiment_session_id IS NOT NULL;
+DELETE FROM ws_participants;
+COMMIT;
+```
+
+会話だけを消す場合（イベント・SUS・評価は残す）は `/experiment` の終了画面の「会話履歴を削除する」または
+`POST /api/workspace/experiment/sessions/{id}/purge` を使います。DB 全体を消す `docker compose down -v` は通常使いません。
+
+## 5. デモ用 3 分シナリオ
+
+**準備（開始前）**: DB・アプリ起動、`/research` に P01 のデータ、資料 `order-system-spec.md` が準備完了であることを確認。ネットワーク切断に備えて、回答済み会話を 1 つ開いておく。
+
+1. **0:00–0:30** `/` を開く。左の工程、中央の会話、右の根拠パネル、上部の「マルチ」「RAG」を見せる。
+2. **0:30–1:20** 「注文確定の例外処理で、仕様の抜けは？」と送信。マルチ + RAG のまま、5 体の実行帯と統合回答を見せる。
+3. **1:20–1:50** 回答内の引用 `[1]` を押す。右パネルの原文・カバレッジ・根拠なし表示を説明する。
+4. **1:50–2:20** 「決定にする」→ 本文を確認して保存。右パネルの決定タブに `D-xx` が出ることを見せる。
+5. **2:20–2:40** `/experiment` を開き、条件・残り時間・質問回数・イベント記録の方針を説明する（実験データは触らない）。
+6. **2:40–3:00** `/research` を開き、KPI・条件別比較・SUS・CSV を見せる。「本文は保存せず、数値だけを記録している」と説明する。
+
+## 6. アクセシビリティとキーボード操作
+
+- 主要画面の先頭に「本文へスキップ」がある（Tab → Enter）。
+- ダイアログ（保存・決定・確認）は開くと初期フォーカスが入り、Tab / Shift+Tab が内側で循環し、Esc で閉じ、閉じると元のボタンへ戻る。
+- 右パネルと成果物画面のタブは `←` `→` `↑` `↓` `Home` `End` で移動できる。
+- 質問 → 引用チップ → 「決定にする」→ 保存 → 決定タブ、までキーボードのみで操作できる。
+- 実行中はチャット領域と入力欄に `aria-busy`、状態は `aria-live` で通知する。
+- モバイル 390px では左上・右上のパネルボタンで 3 ペインをドロワー表示する。
+
+## 7. 既知の制約
+
+- P01〜P04 は `is_pilot=true` の予備データです。KPI・条件別集計・events CSV から除外され、summary CSV には `excluded=yes` で残ります。P05 は正式データとして採用し、欠落イベントは制約として記録します。
+- 実験画面には課題ごとの「質問のヒント」があります。全条件で同じ内容です。AI から質問してくるわけではないため、最初の一問の足がかりとして使います。
+- タスク分解のチケットは `ws_tickets` に保存され、リロード後も復元されます（編集後は「保存」を押してください）。
+- プロジェクト開始時の憲章固定（baseline）と、プロジェクト全体のモードロックはまだ未実装です。現在は会話ごとの「自由に発想 / 資料に基づく」モードで制御します。
+- プロジェクトは `/` の「新規プロジェクト作成」から追加できます。作成時に 5 工程（背景整理・要件定義・設計レビュー・実装・検証・評価）が自動で作られます。
+- 実験画面のリロード復元は残り時間・質問回数・会話 ID・過去の回答まで対応しています（DB のメッセージから復元）。
+- 埋め込みは初回にモデルをダウンロードします。オフライン時は `EMBEDDING_PROVIDER=none` の語彙検索になります。
+- 条件 C/D の引用は、回答に `[n]` が付いた場合だけ表示されます。引用が無い場合は「根拠なし」です。
+- `RESEARCH_PASSCODE` は簡易ゲートです。本番で強固な認証が必要な場合はリバースプロキシ等で保護してください。
+- 実験の 6 分タイマーはサーバーの `started_at` 基準ですが、クライアント時計の極端なずれは完全には補正できません。
+- 添付ボタンは未実装（P5' の範囲外）です。
+
+## 8. E2E・受入
+
+- 手動 E2E の結果: [docs/e2e-checklist.md](docs/e2e-checklist.md)
+- 受入の詳細: [docs/Aivengers_卒業研究設計書.md](docs/Aivengers_卒業研究設計書.md) §12.6
+- スクリーンショット: [docs/screenshots/](docs/screenshots/)
+  - `06-dashboard.png`: プロジェクト一覧
+  - `07-project-workspace.png`: 開発室（新 5 体）
+- 受入コマンド:
+
+```bash
+npm run check
+npm run build
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:3000/api/v1/health
+```
+
+## 9. トラブルシューティング
+
+| 症状 | 対処 |
+|---|---|
+| DB に接続できない | `docker compose ps`、`.env` の `DATABASE_URL`、ポート 5433 |
+| 埋め込みで落ちる | `npm run db:reindex:workspace`、`EMBEDDING_PROVIDER=none` |
+| SSE が一括表示される | 本番ビルドで確認。プロキシのバッファリングを無効化 |
+| 実験の残り時間がずれる | サーバーの `started_at` を確認。端末の時刻を自動同期 |
+| 参加者コードが 409 | 既存コード。`/research` で次のコードを発行 |
+| CSV が文字化け | UTF-8 BOM 付き。Excel でそのまま開く |
+| `/research` がパスコード画面 | `.env.local` の `RESEARCH_PASSCODE` と `?passcode=` を確認 |
+
+## 10. ライセンス・メンバー
+
+卒業研究「でか☆つよ」の成果物です。メンバーと役割はリポジトリの履歴を参照してください。

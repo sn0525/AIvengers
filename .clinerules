@@ -1,0 +1,35 @@
+# Aivengers — Cline rules
+
+## 必ず読む
+- 実装前に docs/Aivengers_卒業研究設計書.md の該当節を読む。
+- 画面は §4、DB は §6、API は §7、AI は §8、実験は §9、進め方は §11。
+
+## 技術スタック（変更禁止）
+- Next.js 16.4.5 App Router / React 19.3.0 / TypeScript strict
+- Tailwind CSS v4（@theme のトークンのみ）
+- PostgreSQL 17 + pgvector + pg_trgm
+- postgres（porsager）/ zod / lucide-react / react-markdown
+- Node.js 24.22.2
+
+## 実装ルール
+- Server Components を既定。'use client' は葉のコンポーネントだけ。
+- lib/db と lib/ai の先頭に import 'server-only'。
+- API の入力は zod で検証。any 禁止。
+- SQL はタグ付きテンプレートでパラメータ化。文字列連結禁止。
+- 秘密は .env のみ。NEXT_PUBLIC_ に置かない。
+- 色はトークン（bg-surface, text-ink など）。hex を直接書かない。
+- アイコンボタンに aria-label。フォーカスリングを消さない。
+- 質問本文・回答本文をログ・CSV・イベント payload に出さない。
+- 既存の db/migrations を編集しない。変更は新しいファイルで。
+
+## 禁止
+- any / @ts-ignore（理由コメントなし）
+- framer-motion / Recharts / shadcn CLI の追加
+- git push / docker compose down -v / rm -rf
+- 設計書にない大幅な機能追加
+- テストを通すための期待値の書き換え
+
+## 完了時
+- npm run check と npm run build を実行する。
+- 変更ファイル、実行コマンド、残課題、設計書との差分を 5 行以内で報告する。
+- 失敗したまま「完了」と言わない。

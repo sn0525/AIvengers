@@ -1,4 +1,3 @@
-cat > .gitattributes <<'EOF'
 # 改行コードの自動正規化
 * text=auto
 
@@ -26,4 +25,3 @@ cat > .gitattributes <<'EOF'
 *.gif  binary
 *.ico  binary
 *.pdf  binary
-EOF
