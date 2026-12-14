@@ -1,4 +1,6 @@
 import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { LogOut } from 'lucide-react';
 
 import { AppSidebar } from './AppSidebar';
 import type { WorkspaceContextProject } from '@/lib/workspace/repository';
@@ -39,12 +41,20 @@ export function AppShell({
           </div>
           <div className="flex items-center gap-2">
             <span className="flex size-8 items-center justify-center rounded-full bg-blue-soft text-[11px] font-bold text-blue-ink">
-              ゲ
+              共
             </span>
             <div className="hidden sm:block">
-              <p className="text-[10px] font-semibold leading-none">ゲスト</p>
-              <p className="mt-1 text-[8px] text-muted">研究ユーザー</p>
+              <p className="text-[10px] font-semibold leading-none">共有アクセス</p>
+              <p className="mt-1 text-[8px] text-muted">パスコード保護</p>
             </div>
+            <Link
+              href="/api/auth/logout"
+              aria-label="ログアウト"
+              title="ログアウト"
+              className="ml-1 inline-flex size-7 items-center justify-center rounded-button text-muted hover:bg-surface-2 hover:text-ink-2"
+            >
+              <LogOut size={14} aria-hidden="true" />
+            </Link>
           </div>
         </header>
         <main className="min-h-0 flex-1 overflow-y-auto">{children}</main>
