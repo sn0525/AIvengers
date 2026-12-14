@@ -47,6 +47,30 @@ AUTH_SECRET=32文字以上のランダム文字列
 
 > これは GitHub アカウント本人かを判定する認証ではありません。GitHub でパスコードを共有した人だけが入れる、という運用です。
 
+### 別 Wi-Fi・インターネットから共有する
+
+Cloudflare Quick Tunnel を使うと、同じ Wi-Fi でなくても開けます。
+
+```bash
+# 初回のみ
+brew install cloudflared
+
+# アプリを起動
+npm run build
+npm run start:lan
+
+# 別ターミナルでトンネルを起動
+npm run tunnel
+```
+
+表示された `https://...trycloudflare.com` の URL を共有します。
+
+- URL はトンネルを再起動するたびに変わります
+- Mac がスリープすると停止します
+- Quick Tunnel は uptime 保証なし。本番用は Named Tunnel かデプロイを使ってください
+- URL を知っていても、パスコードがなければ入れません
+- パスコードは GitHub の公開リポジトリに書かないでください
+
 ### AI 接続設定
 
 - `/settings/ai` から DeepSeek API キーを設定
