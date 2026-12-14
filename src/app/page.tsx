@@ -103,8 +103,14 @@ export default async function ProjectsPage() {
             {cards.map((card) => (
               <article
                 key={card.id}
-                className="group flex flex-col rounded-card border border-line bg-surface p-5 shadow-card transition-colors hover:border-blue/50"
+                className="group relative rounded-card border border-line bg-surface p-5 shadow-card transition-colors hover:border-blue/50"
               >
+                <Link
+                  href={`/projects/${encodeURIComponent(card.id)}?expert=team&mode=free&ref=none`}
+                  aria-label={`${card.name} の開発室に入る`}
+                  className="absolute inset-0 z-0 rounded-card focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+                />
+                <div className="pointer-events-none relative z-10 flex h-full flex-col">
                 <div className="flex items-center gap-2">
                   <span className="flex size-7 items-center justify-center rounded-full bg-blue-soft text-[10px] font-bold text-blue-ink">
                     PM
@@ -149,19 +155,17 @@ export default async function ProjectsPage() {
                       <Link
                         href={`/projects/${encodeURIComponent(card.id)}/settings`}
                         aria-label={`${card.name} の設定`}
-                        className="inline-flex size-6 items-center justify-center rounded-button border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink-2"
+                        className="pointer-events-auto relative z-20 inline-flex size-6 items-center justify-center rounded-button border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink-2"
                       >
                         <Settings size={11} aria-hidden="true" />
                       </Link>
-                      <Link
-                        href={`/projects/${encodeURIComponent(card.id)}?expert=team&mode=free&ref=none`}
-                        className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-ink hover:underline"
-                      >
+                      <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-ink">
                         開発室に入る
                         <ArrowRight size={11} aria-hidden="true" />
-                      </Link>
+                      </span>
                     </div>
                   </div>
+                </div>
                 </div>
               </article>
             ))}
