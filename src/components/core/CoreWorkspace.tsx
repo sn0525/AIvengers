@@ -8,12 +8,14 @@ import {
   Bookmark,
   Check,
   Loader2,
+  PanelLeft,
   Plus,
   Send,
   Settings,
   Square,
   Users,
   History,
+  X,
 } from 'lucide-react';
 import {
   WORKSPACE_AGENTS,
@@ -236,69 +238,6 @@ function ExpertTabs({
         })}
       </ul>
     </section>
-  );
-}
-
-function MobileTabs({
-  projects,
-  projectId,
-  expertKey,
-  mode,
-  referenceKeys,
-}: {
-  projects: WorkspaceContextProject[];
-  projectId: string;
-  expertKey: WorkspaceConversationExpert;
-  mode: WorkspaceConversationMode;
-  referenceKeys: WorkspaceConversationExpert[];
-}) {
-  return (
-    <div className="sticky top-16 z-10 -mx-4 mb-3 space-y-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
-      <div className="flex gap-1 overflow-x-auto pb-1">
-        {projects.map((project) => (
-          <Link
-            key={project.id}
-            href={workspaceHref(project.id, expertKey, mode, referenceKeys)}
-            aria-current={project.id === projectId ? 'page' : undefined}
-            className={cn(
-              'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
-              project.id === projectId
-                ? 'border-blue bg-blue-soft text-blue-ink'
-                : 'border-line bg-surface text-muted',
-            )}
-          >
-            {project.name}
-          </Link>
-        ))}
-      </div>
-      <div className="flex gap-1 overflow-x-auto pb-1">
-        <Link
-          href={workspaceHref(projectId, 'team', mode, referenceKeys)}
-          className={cn(
-            'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
-            expertKey === 'team'
-              ? 'border-blue bg-blue-soft text-blue-ink'
-              : 'border-line bg-surface text-muted',
-          )}
-        >
-          5 体チーム
-        </Link>
-        {WORKSPACE_EXPERTS.map((agent) => (
-          <Link
-            key={agent.id}
-            href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert, mode, referenceKeys)}
-            className={cn(
-              'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
-              expertKey === agent.id
-                ? 'border-blue bg-blue-soft text-blue-ink'
-                : 'border-line bg-surface text-muted',
-            )}
-          >
-            {agent.name}
-          </Link>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -679,6 +618,7 @@ export function CoreWorkspace({
     initialMessages.map((message) => ({ ...message })),
   );
   const [creating, setCreating] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const router = useRouter();
   const [input, setInput] = useState('');
   const [lastSent, setLastSent] = useState<string | null>(null);
@@ -734,6 +674,20 @@ export function CoreWorkspace({
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [messages, chat.content, chat.agents]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMobileNavOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileNavOpen]);
 
   const createNewConversation = async () => {
     if (chat.isStreaming || creating) return;
@@ -982,13 +936,21 @@ export function CoreWorkspace({
         </aside>
 
         <div className="min-w-0 flex-1">
-          <MobileTabs
-            projects={projects}
-            projectId={context.project.id}
-            expertKey={expertKey}
-            mode={mode}
-            referenceKeys={referenceKeys}
-          />
+          <div className="sticky top-16 z-10 -mx-4 mb-3 flex items-center gap-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(true)}
+              aria-expanded={mobileNavOpen}
+              aria-controls="mobile-ai-drawer"
+              className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 shadow-card hover:bg-surface-2"
+            >
+              <PanelLeft size={14} aria-hidden="true" />
+              AIを切り替え
+            </button>
+            <span className="truncate text-[10px] text-muted">
+              現在: {expertLabel(expertKey)}
+            </span>
+          </div>
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span
@@ -1171,6 +1133,57 @@ export function CoreWorkspace({
           </section>
         </aside>
       </div>
+
+      {mobileNavOpen ? (
+        <>
+          <div
+            className="fixed inset-0 z-40 bg-ink/30 backdrop-blur-[1px] lg:hidden"
+            aria-hidden="true"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <div
+            id="mobile-ai-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="プロジェクトとAIの切り替え"
+            className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-line bg-paper p-3 shadow-pop lg:hidden"
+          >
+            <div className="flex items-center justify-between px-1 py-1">
+              <div>
+                <p className="text-[9px] font-semibold tracking-[0.12em] text-muted">
+                  SWITCH AI
+                </p>
+                <p className="text-[14px] font-bold text-ink">相談相手を切り替え</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileNavOpen(false)}
+                aria-label="閉じる"
+                autoFocus
+                className="inline-flex size-8 items-center justify-center rounded-button border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink-2"
+              >
+                <X size={15} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div onClick={() => setMobileNavOpen(false)}>
+              <ProjectTabs
+                projects={projects}
+                projectId={context.project.id}
+                expertKey={expertKey}
+                mode={mode}
+                referenceKeys={referenceKeys}
+              />
+              <ExpertTabs
+                projectId={context.project.id}
+                expertKey={expertKey}
+                mode={mode}
+                referenceKeys={referenceKeys}
+              />
+            </div>
+          </div>
+        </>
+      ) : null}
 
       <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-6">
