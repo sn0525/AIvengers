@@ -936,7 +936,7 @@ export function CoreWorkspace({
         </aside>
 
         <div className="min-w-0 flex-1">
-          <div className="sticky top-16 z-10 -mx-4 mb-3 flex items-center gap-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
+          <div className="sticky top-16 z-10 -mx-4 mb-3 flex items-center gap-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur">
             <button
               type="button"
               onClick={() => setMobileNavOpen(true)}
@@ -1137,7 +1137,7 @@ export function CoreWorkspace({
       {mobileNavOpen ? (
         <>
           <div
-            className="fixed inset-0 z-40 bg-ink/30 backdrop-blur-[1px] lg:hidden"
+            className="fixed inset-0 z-40 bg-ink/30 backdrop-blur-[1px]"
             aria-hidden="true"
             onClick={() => setMobileNavOpen(false)}
           />
@@ -1146,7 +1146,7 @@ export function CoreWorkspace({
             role="dialog"
             aria-modal="true"
             aria-label="プロジェクトとAIの切り替え"
-            className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-line bg-paper p-3 shadow-pop lg:hidden"
+            className="fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-line bg-paper p-3 shadow-pop"
           >
             <div className="flex items-center justify-between px-1 py-1">
               <div>
