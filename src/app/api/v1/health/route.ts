@@ -4,6 +4,7 @@ import {
   getAiProviderLabel,
   isDeepSeekConfigured,
 } from '@/lib/ai/deepseek';
+import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 
 
 export async function GET() {
@@ -16,6 +17,7 @@ export async function GET() {
     db = 'ng';
   }
 
+  await initializeStoredApiKey();
   const configured = isDeepSeekConfigured();
   const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
 

@@ -1,4 +1,5 @@
 import type { AiResult, AiUsage, ChatMessage } from './types';
+import { getRuntimeApiKey } from './api-key-store';
 
 export type AiErrorCode =
   | 'AI_NOT_CONFIGURED'
@@ -72,6 +73,8 @@ const PLACEHOLDER_API_KEYS = new Set([
 ]);
 
 function getConfiguredApiKey(): string | undefined {
+  const stored = getRuntimeApiKey();
+  if (stored) return stored;
   const key = process.env.DEEPSEEK_API_KEY?.trim();
   if (!key || PLACEHOLDER_API_KEYS.has(key)) return undefined;
   return key;

@@ -5,6 +5,7 @@ import {
   Database,
   LayoutGrid,
   MessageSquare,
+  Settings,
 } from 'lucide-react';
 import { WORKSPACE_EXPERTS, WORKSPACE_AGENT_COLOR_CLASS } from '@/lib/workspace/agents';
 import type { WorkspaceContextProject } from '@/lib/workspace/repository';
@@ -151,6 +152,13 @@ export function AppSidebar({
         >
           <BookOpen size={14} aria-hidden="true" />
           設計メモ
+        </Link>
+        <Link
+          href="/settings/ai"
+          className="flex items-center gap-2 rounded-button px-2.5 py-1.5 text-[11px] text-ink-2 hover:bg-surface-2"
+        >
+          <Settings size={14} aria-hidden="true" />
+          AI 接続設定
         </Link>
       </div>
     </aside>
