@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { ACCESS_COOKIE } from '@/lib/auth/session';
 
 function logout(request: Request): NextResponse {
-  const response = NextResponse.redirect(new URL('/login', request.url));
+  const host = request.headers.get('host');
+  const proto = request.headers.get('x-forwarded-proto') ?? 'http';
+  const base = host ? `${proto}://${host}` : request.url;
+  const response = NextResponse.redirect(new URL('/login', base));
   response.cookies.set(ACCESS_COOKIE, '', {
     httpOnly: true,
     sameSite: 'lax',
