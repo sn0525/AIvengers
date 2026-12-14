@@ -16,7 +16,8 @@
     "db:reindex:workspace": "node --env-file=.env --env-file=.env.local scripts/reindex-workspace.mjs",
     "eval:rag": "node --experimental-strip-types --env-file=.env --env-file=.env.local scripts/eval-rag.ts",
     "start:lan": "next start -H 0.0.0.0",
-    "dev:lan": "next dev -H 0.0.0.0"
+    "dev:lan": "next dev -H 0.0.0.0",
+    "tunnel": "cloudflared tunnel --url http://localhost:3000"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
