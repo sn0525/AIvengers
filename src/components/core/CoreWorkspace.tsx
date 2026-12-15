@@ -727,7 +727,13 @@ export function CoreWorkspace({
     if (!activeStepName) return;
     if (themeList.length === 0) return;
     if (chat.isStreaming || themeBusy) return;
-    if (themeList.every((item) => item.stepName === activeStepName)) return;
+    if (
+      themeList.every(
+        (item) => item.stepName === activeStepName && item.nextDecision,
+      )
+    ) {
+      return;
+    }
     const key = `${context.project.id}:${activeStepName}`;
     if (themeSyncRef.current === key) return;
     themeSyncRef.current = key;
@@ -1038,6 +1044,7 @@ export function CoreWorkspace({
           `${expertLabel(expertKey)}だよ。まずはこのテーマを一緒に進めよう。`,
         decision:
           currentTheme.decision ?? 'このテーマで最初に決めることを整理しよう。',
+        nextDecision: currentTheme.nextDecision ?? null,
       }
     : null;
   const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
@@ -1647,7 +1654,7 @@ export function CoreWorkspace({
                   {opening.greeting}
                 </p>
                 <div className="mt-1 text-[10px] leading-[1.5] text-ink-2">
-                  <span className="font-semibold text-amber">次に決めること: </span>
+                  <span className="font-semibold text-amber">まずは: </span>
                   {opening.decision}
                 </div>
                 {currentTheme?.decisionOptions.length ? (
@@ -1680,6 +1687,12 @@ export function CoreWorkspace({
                     <span className="text-[8px] text-muted">
                       選ぶと入力欄に入ります
                     </span>
+                  </div>
+                ) : null}
+                {opening.nextDecision ? (
+                  <div className="mt-1 text-[10px] leading-[1.5] text-ink-2">
+                    <span className="font-semibold text-blue-ink">次は: </span>
+                    {opening.nextDecision}
                   </div>
                 ) : null}
               </div>

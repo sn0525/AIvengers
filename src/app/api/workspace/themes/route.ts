@@ -58,14 +58,20 @@ export async function POST(request: Request) {
     return jsonError(400, 'NO_TEAM_ANSWER', '先に5体チームの回答を待ってください');
   }
 
-  const stepName =
-    context.steps.find((step) => step.status === 'active')?.name ?? '未設定';
+  const activeStep = context.steps.find((step) => step.status === 'active');
+  const stepName = activeStep?.name ?? '未設定';
+  const nextStepName = activeStep
+    ? [...context.steps]
+        .filter((step) => step.ordinal > activeStep.ordinal)
+        .sort((left, right) => left.ordinal - right.ordinal)[0]?.name ?? 'なし'
+    : 'なし';
   await initializeStoredApiKey();
   try {
     const generated = await generateDevelopmentThemes(
       context.project.name,
       messages,
       stepName,
+      nextStepName,
     );
     await saveDevelopmentThemes(
       context.project.id,

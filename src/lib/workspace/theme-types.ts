@@ -4,6 +4,7 @@ export type DevelopmentTheme = {
   expertKey: DevelopmentThemeExpert;
   theme: string;
   decision: string | null;
+  nextDecision: string | null;
   decisionOptions: string[];
   greeting: string | null;
   stepName: string | null;
@@ -14,6 +15,7 @@ export type DevelopmentTheme = {
 export type GeneratedDevelopmentTheme = {
   theme: string;
   decision: string;
+  nextDecision: string;
   decisionOptions: string[];
   greeting: string;
 };
