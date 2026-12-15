@@ -5,6 +5,7 @@ import type { WorkspaceChatMessage } from './chat-types';
 import type {
   DevelopmentTheme,
   DevelopmentThemeExpert,
+  GeneratedDevelopmentTheme,
 } from './theme-types';
 
 const THEME_KEYS: readonly DevelopmentThemeExpert[] = [
@@ -18,6 +19,9 @@ const THEME_KEYS: readonly DevelopmentThemeExpert[] = [
 type ThemeRow = {
   expert_key: string;
   theme: string;
+  next_action: string | null;
+  decision: string | null;
+  greeting: string | null;
   source_conversation_id: string | null;
   updated_at: Date | string;
 };
@@ -26,6 +30,9 @@ function toTheme(row: ThemeRow): DevelopmentTheme {
   return {
     expertKey: row.expert_key as DevelopmentThemeExpert,
     theme: row.theme,
+    nextAction: row.next_action,
+    decision: row.decision,
+    greeting: row.greeting,
     sourceConversationId: row.source_conversation_id,
     updatedAt:
       row.updated_at instanceof Date
@@ -38,7 +45,8 @@ export async function listDevelopmentThemes(
   projectId: string,
 ): Promise<DevelopmentTheme[]> {
   const result = await query<ThemeRow>(
-    `SELECT expert_key, theme, source_conversation_id, updated_at
+    `SELECT expert_key, theme, next_action, decision, greeting,
+            source_conversation_id, updated_at
        FROM ws_development_themes
       WHERE project_id = $1`,
     [projectId],
@@ -48,21 +56,33 @@ export async function listDevelopmentThemes(
 
 export async function saveDevelopmentThemes(
   projectId: string,
-  themes: Partial<Record<DevelopmentThemeExpert, string>>,
+  themes: Partial<Record<DevelopmentThemeExpert, GeneratedDevelopmentTheme>>,
   sourceConversationId: string,
 ): Promise<void> {
   for (const expertKey of THEME_KEYS) {
-    const theme = themes[expertKey]?.trim();
-    if (!theme) continue;
+    const theme = themes[expertKey];
+    if (!theme?.theme.trim()) continue;
     await query(
       `INSERT INTO ws_development_themes
-         (project_id, expert_key, theme, source_conversation_id, updated_at)
-       VALUES ($1, $2, $3, $4, now())
+         (project_id, expert_key, theme, next_action, decision, greeting,
+          source_conversation_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, now())
        ON CONFLICT (project_id, expert_key)
        DO UPDATE SET theme = EXCLUDED.theme,
+                     next_action = EXCLUDED.next_action,
+                     decision = EXCLUDED.decision,
+                     greeting = EXCLUDED.greeting,
                      source_conversation_id = EXCLUDED.source_conversation_id,
                      updated_at = now()`,
-      [projectId, expertKey, theme, sourceConversationId],
+      [
+        projectId,
+        expertKey,
+        theme.theme.trim(),
+        theme.nextAction.trim() || null,
+        theme.decision.trim() || null,
+        theme.greeting.trim() || null,
+        sourceConversationId,
+      ],
     );
   }
 }
@@ -83,16 +103,22 @@ function excerpt(messages: WorkspaceChatMessage[]): string {
     .join('\n\n');
 }
 
+function textValue(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim()
+    ? value.trim().slice(0, 200)
+    : fallback;
+}
+
 export async function generateDevelopmentThemes(
   projectName: string,
   messages: WorkspaceChatMessage[],
-): Promise<Partial<Record<DevelopmentThemeExpert, string>>> {
+): Promise<Partial<Record<DevelopmentThemeExpert, GeneratedDevelopmentTheme>>> {
   const result = await chatCompletion(
     [
       {
         role: 'system',
         content:
-          'あなたはプロジェクトマネージャーです。5体チームの会話をもとに、次に各専門AIが担当する開発テーマを1文ずつ決めてください。専門用語を避け、中学生にも伝わるやさしい日本語で、何を作るか・どう進めるかが具体的に分かるようにしてください。各テーマは80文字以内。必ず次のJSONだけを出力し、説明文やコードフェンスは付けないでください。\n{"pm":"...","se":"...","uiux":"...","db":"...","qa":"..."}',
+          'あなたはプロジェクトマネージャーです。5体チームの会話をもとに、次に各専門AIが担当する開発テーマを作ってください。専門用語を避け、中学生にも伝わるやさしい日本語にしてください。各AIについて次の4項目を、必ずJSONだけで出力してください。\n- theme: 開発テーマ（1文、80文字以内）\n- nextAction: 次にやること（話し言葉で1文、80文字以内。例:「まず、誰が使うかを決めよう」）\n- decision: 決めること（話し言葉で1文、80文字以内。例:「最初に作る機能を決めよう」）\n- greeting: 画面を開いたときにそのAIが話しかける第一声（話し言葉で2文以内、100文字以内。例:「PMだよ。まずはここから一緒に進めよう」）\n出力形式:\n{"pm":{"theme":"...","nextAction":"...","decision":"...","greeting":"..."},"se":{...},"uiux":{...},"db":{...},"qa":{...}}\n説明文やコードフェンスは付けないでください。',
       },
       {
         role: 'user',
@@ -102,7 +128,7 @@ export async function generateDevelopmentThemes(
     {
       temperature: 0.2,
       thinking: false,
-      maxTokens: 1200,
+      maxTokens: 1600,
     },
   );
 
@@ -122,12 +148,37 @@ export async function generateDevelopmentThemes(
     throw new Error('開発テーマの形式が正しくありません');
   }
 
-  const themes: Partial<Record<DevelopmentThemeExpert, string>> = {};
+  const themes: Partial<Record<DevelopmentThemeExpert, GeneratedDevelopmentTheme>> = {};
   for (const key of THEME_KEYS) {
-    const value = (parsed as Record<string, unknown>)[key];
-    if (typeof value === 'string' && value.trim()) {
-      themes[key] = value.trim().slice(0, 160);
+    const raw = (parsed as Record<string, unknown>)[key];
+    if (typeof raw === 'string') {
+      const theme = raw.trim().slice(0, 200);
+      if (theme) {
+        themes[key] = {
+          theme,
+          nextAction: theme,
+          decision: `${theme} の最初の判断`,
+          greeting: `「${theme}」を一緒に進めよう。`,
+        };
+      }
+      continue;
     }
+    if (typeof raw !== 'object' || raw === null) continue;
+    const record = raw as Record<string, unknown>;
+    const theme = textValue(record.theme, '');
+    if (!theme) continue;
+    themes[key] = {
+      theme,
+      nextAction: textValue(record.nextAction ?? record.next_action, theme),
+      decision: textValue(
+        record.decision ?? record.decide,
+        `${theme} の最初の判断`,
+      ),
+      greeting: textValue(
+        record.greeting,
+        `「${theme}」を一緒に進めよう。`,
+      ),
+    };
   }
   if (Object.keys(themes).length !== THEME_KEYS.length) {
     throw new Error('5 体分の開発テーマが揃いませんでした');

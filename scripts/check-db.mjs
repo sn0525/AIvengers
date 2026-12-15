@@ -63,10 +63,10 @@ try {
 
   // マイグレーション（0012 以降）。将来の追加で壊れないよう下限で確認する。
   const migrations = await one("SELECT count(*)::int AS n FROM schema_migrations");
-  if (migrations.n < 19) {
-    throw new Error(`migrations: expected >= 19, got ${migrations.n}`);
+  if (migrations.n < 20) {
+    throw new Error(`migrations: expected >= 20, got ${migrations.n}`);
   }
-  console.log(`OK migrations: ${migrations.n} (>= 19)`);
+  console.log(`OK migrations: ${migrations.n} (>= 20)`);
 
   const migration12 = await one(
     "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
@@ -115,6 +115,12 @@ try {
     ["0019_development_themes.sql"],
   );
   expect("0019 development themes", migration19.n, 1);
+
+  const migration20 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0020_theme_openings.sql"],
+  );
+  expect("0020 theme openings", migration20.n, 1);
 
   // seed の主要データ
   const user = await one(

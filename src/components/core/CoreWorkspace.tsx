@@ -960,12 +960,22 @@ export function CoreWorkspace({
   const isTeam = expertKey === 'team';
   const currentExpert = isTeam ? null : getWorkspaceAgent(expertKey);
   const themeByExpert = new Map(
-    themes.map((item) => [item.expertKey, item.theme]),
+    themes.map((item) => [item.expertKey, item]),
   );
   const currentTheme =
     !isTeam && currentExpert
       ? themeByExpert.get(currentExpert.id as DevelopmentTheme['expertKey'])
       : undefined;
+  const opening = currentTheme
+    ? {
+        greeting:
+          currentTheme.greeting ??
+          `${expertLabel(expertKey)}だよ。まずはこのテーマを一緒に進めよう。`,
+        nextAction: currentTheme.nextAction ?? currentTheme.theme,
+        decision:
+          currentTheme.decision ?? 'このテーマで最初に決めることを整理しよう。',
+      }
+    : null;
   const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
@@ -1230,13 +1240,13 @@ export function CoreWorkspace({
                       {expertLabel(expertKey)} の開発テーマ
                     </p>
                     <p
-                      title={currentTheme ?? undefined}
+                      title={currentTheme?.theme ?? undefined}
                       className={cn(
                         'break-words text-[14px] leading-[1.6]',
-                        currentTheme ? 'font-semibold text-ink' : 'text-muted',
+                        currentTheme?.theme ? 'font-semibold text-ink' : 'text-muted',
                       )}
                     >
-                      {currentTheme ??
+                      {currentTheme?.theme ??
                         'まだテーマがありません。5体チームで相談して「PM AIとの開発に進む」を押してください。'}
                     </p>
                   </div>
@@ -1301,6 +1311,54 @@ export function CoreWorkspace({
             tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col gap-4"
           >
+            {!isTeam && opening ? (
+              <section
+                aria-label={`${expertLabel(expertKey)} AI からの提案`}
+                className="flex items-start gap-2.5"
+              >
+                <span
+                  className={cn(
+                    'flex size-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-surface ring-2 ring-blue-soft',
+                    WORKSPACE_AGENT_COLOR_CLASS[currentExpert!.id],
+                  )}
+                  aria-hidden="true"
+                >
+                  {currentExpert!.short}
+                </span>
+                <div className="min-w-0 flex-1 rounded-card rounded-tl-md border border-blue/20 bg-surface p-4 shadow-card">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-[11px] font-bold text-ink">
+                      {expertLabel(expertKey)} AI から
+                    </p>
+                    <span className="rounded-chip bg-blue-soft px-1.5 py-0.5 text-[8px] font-medium text-blue-ink">
+                      最初に話すこと
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-[13px] leading-[1.9] text-ink">
+                    {opening.greeting}
+                  </p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-panel bg-blue-soft px-3 py-2">
+                      <p className="text-[9px] font-semibold tracking-[0.08em] text-blue-ink">
+                        次にやること
+                      </p>
+                      <p className="mt-0.5 text-[12px] leading-[1.7] text-ink">
+                        {opening.nextAction}
+                      </p>
+                    </div>
+                    <div className="rounded-panel bg-amber-soft px-3 py-2">
+                      <p className="text-[9px] font-semibold tracking-[0.08em] text-amber">
+                        決めること
+                      </p>
+                      <p className="mt-0.5 text-[12px] leading-[1.7] text-ink">
+                        {opening.decision}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </section>
+            ) : null}
+
             {messages.length === 0 && !chat.isStreaming ? (
               <EmptyWorkspace expertKey={expertKey} />
             ) : null}
