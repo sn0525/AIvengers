@@ -6,6 +6,7 @@ export type DevelopmentTheme = {
   decision: string | null;
   decisionOptions: string[];
   greeting: string | null;
+  stepName: string | null;
   sourceConversationId: string | null;
   updatedAt: string;
 };

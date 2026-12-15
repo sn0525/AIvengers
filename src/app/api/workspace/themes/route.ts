@@ -1,7 +1,11 @@
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
-import { getConversationForExpert, listMessages } from '@/lib/workspace/chat-repository';
+import {
+  getConversationForExpert,
+  listConversations,
+  listMessages,
+} from '@/lib/workspace/chat-repository';
 import { getWorkspaceContext } from '@/lib/workspace/repository';
 import {
   generateDevelopmentThemes,
@@ -11,7 +15,7 @@ import {
 
 const schema = z.object({
   projectId: z.string().uuid(),
-  conversationId: z.string().uuid(),
+  conversationId: z.string().uuid().optional(),
 });
 
 function jsonError(status: number, code: string, message: string) {
@@ -35,11 +39,17 @@ export async function POST(request: Request) {
   if (!context) {
     return jsonError(404, 'NOT_FOUND', 'プロジェクトが見つかりません');
   }
-  const conversation = await getConversationForExpert(
-    parsed.data.conversationId,
-    context.project.id,
-    'team',
-  );
+  let conversation = parsed.data.conversationId
+    ? await getConversationForExpert(
+        parsed.data.conversationId,
+        context.project.id,
+        'team',
+      )
+    : null;
+  if (!conversation) {
+    const teamConversations = await listConversations(context.project.id, 'team');
+    conversation = teamConversations[0] ?? null;
+  }
   if (!conversation) {
     return jsonError(404, 'NOT_FOUND', '5体チームの会話が見つかりません');
   }
@@ -48,16 +58,20 @@ export async function POST(request: Request) {
     return jsonError(400, 'NO_TEAM_ANSWER', '先に5体チームの回答を待ってください');
   }
 
+  const stepName =
+    context.steps.find((step) => step.status === 'active')?.name ?? '未設定';
   await initializeStoredApiKey();
   try {
     const generated = await generateDevelopmentThemes(
       context.project.name,
       messages,
+      stepName,
     );
     await saveDevelopmentThemes(
       context.project.id,
       generated,
       conversation.id,
+      stepName,
     );
   } catch (error) {
     console.error('workspace themes: generation failed', error);

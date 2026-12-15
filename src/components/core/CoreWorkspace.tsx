@@ -664,6 +664,7 @@ export function CoreWorkspace({
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [themeBusy, setThemeBusy] = useState(false);
   const [themeError, setThemeError] = useState<string | null>(null);
+  const [themeList, setThemeList] = useState<DevelopmentTheme[]>(themes);
   const [selectedDecisionOption, setSelectedDecisionOption] = useState<string | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -674,6 +675,7 @@ export function CoreWorkspace({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const themeSyncRef = useRef<string | null>(null);
 
   const handleFinish = useCallback(
     (result: ChatFinishResult) => {
@@ -717,6 +719,44 @@ export function CoreWorkspace({
     referenceExpertKeys: referenceKeys,
     onFinish: handleFinish,
   });
+
+  const activeStepName =
+    context.steps.find((step) => step.status === 'active')?.name ?? null;
+
+  useEffect(() => {
+    if (!activeStepName) return;
+    if (themeList.length === 0) return;
+    if (chat.isStreaming || themeBusy) return;
+    if (themeList.every((item) => item.stepName === activeStepName)) return;
+    const key = `${context.project.id}:${activeStepName}`;
+    if (themeSyncRef.current === key) return;
+    themeSyncRef.current = key;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch('/api/workspace/themes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectId: context.project.id }),
+        });
+        if (!response.ok) return;
+        const payload: unknown = await response.json();
+        if (cancelled) return;
+        const next =
+          typeof payload === 'object' && payload !== null
+            ? (payload as { themes?: unknown }).themes
+            : null;
+        if (Array.isArray(next)) {
+          setThemeList(next as DevelopmentTheme[]);
+        }
+      } catch {
+        // Manual section and the next page load will retry.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStepName, chat.isStreaming, context.project.id, themeBusy, themeList]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
@@ -985,7 +1025,7 @@ export function CoreWorkspace({
   const isTeam = expertKey === 'team';
   const currentExpert = isTeam ? null : getWorkspaceAgent(expertKey);
   const themeByExpert = new Map(
-    themes.map((item) => [item.expertKey, item]),
+    themeList.map((item) => [item.expertKey, item]),
   );
   const currentTheme =
     !isTeam && currentExpert
@@ -1424,6 +1464,9 @@ export function CoreWorkspace({
                 <dd className="font-medium text-ink-2">{context.documents.length} 件</dd>
               </div>
             </dl>
+            <p className="mt-3 border-t border-line pt-2 text-[8px] leading-[1.7] text-muted">
+              工程が変わると、AIの提案と次に決めることを自動で作り直します。
+            </p>
           </section>
 
 

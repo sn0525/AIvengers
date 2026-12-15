@@ -22,6 +22,7 @@ type ThemeRow = {
   decision: string | null;
   decision_options: unknown;
   greeting: string | null;
+  step_name: string | null;
   source_conversation_id: string | null;
   updated_at: Date | string;
 };
@@ -35,6 +36,7 @@ function toTheme(row: ThemeRow): DevelopmentTheme {
       ? row.decision_options.filter((item): item is string => typeof item === 'string')
       : [],
     greeting: row.greeting,
+    stepName: row.step_name,
     sourceConversationId: row.source_conversation_id,
     updatedAt:
       row.updated_at instanceof Date
@@ -47,7 +49,7 @@ export async function listDevelopmentThemes(
   projectId: string,
 ): Promise<DevelopmentTheme[]> {
   const result = await query<ThemeRow>(
-    `SELECT expert_key, theme, decision, decision_options, greeting,
+    `SELECT expert_key, theme, decision, decision_options, greeting, step_name,
             source_conversation_id, updated_at
        FROM ws_development_themes
       WHERE project_id = $1`,
@@ -60,6 +62,7 @@ export async function saveDevelopmentThemes(
   projectId: string,
   themes: Partial<Record<DevelopmentThemeExpert, GeneratedDevelopmentTheme>>,
   sourceConversationId: string,
+  stepName: string,
 ): Promise<void> {
   for (const expertKey of THEME_KEYS) {
     const theme = themes[expertKey];
@@ -67,14 +70,15 @@ export async function saveDevelopmentThemes(
     await query(
       `INSERT INTO ws_development_themes
          (project_id, expert_key, theme, decision, decision_options,
-          greeting, source_conversation_id, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+          greeting, step_name, source_conversation_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
        ON CONFLICT (project_id, expert_key)
        DO UPDATE SET theme = EXCLUDED.theme,
                      next_action = null,
                      decision = EXCLUDED.decision,
                      decision_options = EXCLUDED.decision_options,
                      greeting = EXCLUDED.greeting,
+                     step_name = EXCLUDED.step_name,
                      source_conversation_id = EXCLUDED.source_conversation_id,
                      updated_at = now()`,
       [
@@ -84,6 +88,7 @@ export async function saveDevelopmentThemes(
         theme.decision.trim() || null,
         JSON.stringify(theme.decisionOptions),
         theme.greeting.trim() || null,
+        stepName || null,
         sourceConversationId,
       ],
     );
@@ -115,17 +120,18 @@ function textValue(value: unknown, fallback: string): string {
 export async function generateDevelopmentThemes(
   projectName: string,
   messages: WorkspaceChatMessage[],
+  stepName: string,
 ): Promise<Partial<Record<DevelopmentThemeExpert, GeneratedDevelopmentTheme>>> {
   const result = await chatCompletion(
     [
       {
         role: 'system',
         content:
-          'あなたはプロジェクトマネージャーです。5体チームの会話をもとに、次に各専門AIが担当する開発テーマを作ってください。専門用語を避け、中学生にも伝わるやさしい日本語にしてください。各AIについて次の4項目を、必ずJSONだけで出力してください。\n- theme: 開発テーマ（1文、80文字以内）\n- decision: 次に決めること（話し言葉で1文、80文字以内。「合格ライン」という言葉は使わない。数字で決める場合は「合格の条件」のように具体的に書く）\n- decisionOptions: decision を数字で選ぶ場合の選択肢。数字と単位を入れた短い文を2〜4個。数字で選ばない場合は []。例: ["3秒以内", "5秒以内", "10秒以内"]\n- greeting: 画面を開いたときにそのAIが話しかける第一声（話し言葉で2文以内、100文字以内。例:「PMだよ。まずはここから一緒に進めよう」）\n出力形式:\n{"pm":{"theme":"...","decision":"...","decisionOptions":[],"greeting":"..."},"se":{...},"uiux":{...},"db":{...},"qa":{...}}\n説明文やコードフェンスは付けないでください。',
+          'あなたはプロジェクトマネージャーです。5体チームの会話をもとに、次に各専門AIが担当する開発テーマを作ってください。専門用語を避け、中学生にも伝わるやさしい日本語にしてください。今の開発工程で必要な提案になるよう、今の工程で決めること・次に進むために必要なことに絞り、前の工程の話を繰り返さないでください。各AIについて次の4項目を、必ずJSONだけで出力してください。\n- theme: 開発テーマ（1文、80文字以内）\n- decision: 次に決めること（話し言葉で1文、80文字以内。「合格ライン」という言葉は使わない。数字で決める場合は「合格の条件」のように具体的に書く）\n- decisionOptions: decision を数字で選ぶ場合の選択肢。数字と単位を入れた短い文を2〜4個。数字で選ばない場合は []。例: ["3秒以内", "5秒以内", "10秒以内"]\n- greeting: 画面を開いたときにそのAIが話しかける第一声（話し言葉で2文以内、100文字以内。例:「PMだよ。まずはここから一緒に進めよう」）\n出力形式:\n{"pm":{"theme":"...","decision":"...","decisionOptions":[],"greeting":"..."},"se":{...},"uiux":{...},"db":{...},"qa":{...}}\n説明文やコードフェンスは付けないでください。',
       },
       {
         role: 'user',
-        content: `プロジェクト名: ${projectName}\n\nこれまでの5体チームの会話:\n${excerpt(messages)}`,
+        content: `プロジェクト名: ${projectName}\n現在の開発工程: ${stepName}\n\nこれまでの5体チームの会話:\n${excerpt(messages)}`,
       },
     ],
     {
