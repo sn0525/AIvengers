@@ -60,23 +60,6 @@ type CoreMessage = WorkspaceChatMessage & {
   localStatus?: 'streaming' | 'done' | 'stopped' | 'error';
 };
 
-const EXAMPLES = [
-  {
-    label: '抜けを探す',
-    prompt:
-      'この仕様で、実装前に決めるべき設計上の抜けを3つ以上挙げて、理由と決め方を教えてください。',
-  },
-  {
-    label: 'リスクを見る',
-    prompt:
-      'この設計のリスクを、障害・セキュリティ・運用の3観点で挙げて、それぞれの対策を書いてください。',
-  },
-  {
-    label: '設計を比較',
-    prompt:
-      '在庫引当のタイミングを2案以上比較し、採用案と理由を整理してください。',
-  },
-] as const;
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('ja-JP', {
   month: 'numeric',
@@ -1375,7 +1358,7 @@ export function CoreWorkspace({
           </main>
         </div>
 
-        <aside className="hidden w-64 shrink-0 self-start xl:sticky xl:top-[72px] xl:block xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto">
+        <aside className="hidden w-64 shrink-0 self-start xl:sticky xl:top-[72px] xl:block">
           <section className="rounded-card border border-line bg-surface p-4">
             <h2 className="text-[10px] font-bold text-ink">現在の進行ステータス</h2>
             <dl className="mt-3 space-y-2.5 text-[10px]">
@@ -1402,35 +1385,17 @@ export function CoreWorkspace({
             </dl>
           </section>
 
-          <section className="mt-3 rounded-card border border-line bg-surface p-4">
-            <h2 className="text-[10px] font-bold text-ink">質問のヒント</h2>
-            <div className="mt-2 space-y-1">
-              {EXAMPLES.map((example) => (
-                <button
-                  key={example.label}
-                  type="button"
-                  onClick={() => {
-                    setInput(example.prompt);
-                    requestAnimationFrame(() =>
-                      document.getElementById('core-question')?.focus(),
-                    );
-                  }}
-                  className="flex w-full items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-left text-[10px] font-medium text-ink-2 hover:border-blue/50"
-                >
-                  {example.label}
-                  <span className="text-blue-ink">→</span>
-                </button>
-              ))}
-            </div>
-          </section>
 
           <section className="mt-3 rounded-card border border-line bg-surface p-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-[10px] font-bold text-ink">成果物</h2>
+              <h2 className="text-[10px] font-bold text-ink">保存した内容</h2>
               <Link href="/artifacts" className="text-[9px] font-medium text-blue-ink hover:underline">
                 一覧表示
               </Link>
             </div>
+            <p className="mt-1 text-[9px] leading-[1.6] text-muted">
+              会話から保存した設計メモ・決定事項・タスクです。
+            </p>
             <ul className="mt-2 space-y-1.5 text-[10px]">
               <li>
                 <Link
