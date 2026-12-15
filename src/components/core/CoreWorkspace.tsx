@@ -641,6 +641,7 @@ export function CoreWorkspace({
   const [deletingBusy, setDeletingBusy] = useState(false);
   const [themeBusy, setThemeBusy] = useState(false);
   const [themeError, setThemeError] = useState<string | null>(null);
+  const [selectedDecisionOption, setSelectedDecisionOption] = useState<string | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [input, setInput] = useState('');
@@ -1590,6 +1591,38 @@ export function CoreWorkspace({
                     {opening.decision}
                   </span>
                 </div>
+                {currentTheme?.decisionOptions.length ? (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                    <span className="text-[9px] font-semibold text-muted">
+                      案から選ぶ:
+                    </span>
+                    {currentTheme.decisionOptions.map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={selectedDecisionOption === option}
+                        onClick={() => {
+                          setSelectedDecisionOption(option);
+                          setInput(`${option}で進めます。`);
+                          requestAnimationFrame(() =>
+                            document.getElementById('core-question')?.focus(),
+                          );
+                        }}
+                        className={cn(
+                          'rounded-chip border px-2 py-0.5 text-[10px] font-medium',
+                          selectedDecisionOption === option
+                            ? 'border-blue bg-blue-soft text-blue-ink'
+                            : 'border-line bg-surface-2 text-ink-2 hover:border-blue/50',
+                        )}
+                      >
+                        {option}
+                      </button>
+                    ))}
+                    <span className="text-[8px] text-muted">
+                      選ぶと入力欄に入ります
+                    </span>
+                  </div>
+                ) : null}
               </div>
             </section>
           ) : null}

@@ -21,6 +21,7 @@ type ThemeRow = {
   theme: string;
   next_action: string | null;
   decision: string | null;
+  decision_options: unknown;
   greeting: string | null;
   source_conversation_id: string | null;
   updated_at: Date | string;
@@ -32,6 +33,9 @@ function toTheme(row: ThemeRow): DevelopmentTheme {
     theme: row.theme,
     nextAction: row.next_action,
     decision: row.decision,
+    decisionOptions: Array.isArray(row.decision_options)
+      ? row.decision_options.filter((item): item is string => typeof item === 'string')
+      : [],
     greeting: row.greeting,
     sourceConversationId: row.source_conversation_id,
     updatedAt:
@@ -45,7 +49,7 @@ export async function listDevelopmentThemes(
   projectId: string,
 ): Promise<DevelopmentTheme[]> {
   const result = await query<ThemeRow>(
-    `SELECT expert_key, theme, next_action, decision, greeting,
+    `SELECT expert_key, theme, next_action, decision, decision_options, greeting,
             source_conversation_id, updated_at
        FROM ws_development_themes
       WHERE project_id = $1`,
@@ -64,13 +68,14 @@ export async function saveDevelopmentThemes(
     if (!theme?.theme.trim()) continue;
     await query(
       `INSERT INTO ws_development_themes
-         (project_id, expert_key, theme, next_action, decision, greeting,
-          source_conversation_id, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+         (project_id, expert_key, theme, next_action, decision, decision_options,
+          greeting, source_conversation_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, now())
        ON CONFLICT (project_id, expert_key)
        DO UPDATE SET theme = EXCLUDED.theme,
                      next_action = EXCLUDED.next_action,
                      decision = EXCLUDED.decision,
+                     decision_options = EXCLUDED.decision_options,
                      greeting = EXCLUDED.greeting,
                      source_conversation_id = EXCLUDED.source_conversation_id,
                      updated_at = now()`,
@@ -80,6 +85,7 @@ export async function saveDevelopmentThemes(
         theme.theme.trim(),
         theme.nextAction.trim() || null,
         theme.decision.trim() || null,
+        JSON.stringify(theme.decisionOptions),
         theme.greeting.trim() || null,
         sourceConversationId,
       ],
@@ -118,7 +124,7 @@ export async function generateDevelopmentThemes(
       {
         role: 'system',
         content:
-          'あなたはプロジェクトマネージャーです。5体チームの会話をもとに、次に各専門AIが担当する開発テーマを作ってください。専門用語を避け、中学生にも伝わるやさしい日本語にしてください。各AIについて次の4項目を、必ずJSONだけで出力してください。\n- theme: 開発テーマ（1文、80文字以内）\n- nextAction: 次にやること（話し言葉で1文、80文字以内。例:「まず、誰が使うかを決めよう」）\n- decision: 決めること（話し言葉で1文、80文字以内。例:「最初に作る機能を決めよう」）\n- greeting: 画面を開いたときにそのAIが話しかける第一声（話し言葉で2文以内、100文字以内。例:「PMだよ。まずはここから一緒に進めよう」）\n出力形式:\n{"pm":{"theme":"...","nextAction":"...","decision":"...","greeting":"..."},"se":{...},"uiux":{...},"db":{...},"qa":{...}}\n説明文やコードフェンスは付けないでください。',
+          'あなたはプロジェクトマネージャーです。5体チームの会話をもとに、次に各専門AIが担当する開発テーマを作ってください。専門用語を避け、中学生にも伝わるやさしい日本語にしてください。各AIについて次の5項目を、必ずJSONだけで出力してください。\n- theme: 開発テーマ（1文、80文字以内）\n- nextAction: 次にやること（話し言葉で1文、80文字以内。例:「まず、誰が使うかを決めよう」）\n- decision: 決めること（話し言葉で1文、80文字以内。「合格ライン」という言葉は使わない。数字で決める場合は「合格の条件」のように具体的に書く）\n- decisionOptions: decision を数字で選ぶ場合の選択肢。数字と単位を入れた短い文を2〜4個。数字で選ばない場合は []。例: ["3秒以内", "5秒以内", "10秒以内"]\n- greeting: 画面を開いたときにそのAIが話しかける第一声（話し言葉で2文以内、100文字以内。例:「PMだよ。まずはここから一緒に進めよう」）\n出力形式:\n{"pm":{"theme":"...","nextAction":"...","decision":"...","decisionOptions":[],"greeting":"..."},"se":{...},"uiux":{...},"db":{...},"qa":{...}}\n説明文やコードフェンスは付けないでください。',
       },
       {
         role: 'user',
@@ -159,6 +165,7 @@ export async function generateDevelopmentThemes(
           nextAction: theme,
           decision: `${theme} の最初の判断`,
           greeting: `「${theme}」を一緒に進めよう。`,
+          decisionOptions: [],
         };
       }
       continue;
@@ -178,6 +185,13 @@ export async function generateDevelopmentThemes(
         record.greeting,
         `「${theme}」を一緒に進めよう。`,
       ),
+      decisionOptions: Array.isArray(record.decisionOptions)
+        ? record.decisionOptions
+            .filter((value): value is string => typeof value === 'string')
+            .map((value) => value.trim())
+            .filter(Boolean)
+            .slice(0, 4)
+        : [],
     };
   }
   if (Object.keys(themes).length !== THEME_KEYS.length) {
