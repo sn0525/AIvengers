@@ -45,6 +45,7 @@ import type { DevelopmentTheme } from '@/lib/workspace/theme-types';
 import { cn } from '@/lib/utils/cn';
 import { SkipLink } from '@/components/workspace/SkipLink';
 import { ConfirmDialog } from '@/components/workspace/ConfirmDialog';
+import { AnswerSaveDialog } from '@/components/workspace/AnswerSaveDialog';
 import {
   DiscussionLog,
   MarkdownContent,
@@ -406,6 +407,8 @@ function AnswerBlock({
   const citations = message.citations ?? [];
   const [activeCitation, setActiveCitation] = useState<number | null>(null);
   const [showReasoning, setShowReasoning] = useState(false);
+  const [decisionOpen, setDecisionOpen] = useState(false);
+  const canPersist = Boolean(message.content.trim()) && isUuid(message.id);
 
   return (
     <article className="rounded-card border border-line bg-surface shadow-card">
@@ -499,6 +502,32 @@ function AnswerBlock({
             )}
             {saving ? '保存中…' : saved ? '保存済み' : '設計メモに保存'}
           </button>
+          <button
+            type="button"
+            onClick={() => setDecisionOpen(true)}
+            disabled={!canPersist}
+            title="この回答から、今後守るルールを決める"
+            className="rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
+          >
+            決定にする
+          </button>
+          {canPersist ? (
+            <Link
+              href={`/artifacts?tab=tasks&messageId=${encodeURIComponent(message.id)}`}
+              title="この回答をやることに分ける"
+              className="rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+            >
+              タスクに分解
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
+            >
+              タスクに分解
+            </button>
+          )}
           {saved ? (
             <Link
               href={`/notes?project=${encodeURIComponent(projectId)}`}
@@ -513,6 +542,15 @@ function AnswerBlock({
           )}
         </div>
       </div>
+      {decisionOpen && canPersist ? (
+        <AnswerSaveDialog
+          mode="decision"
+          sourceMessageId={message.id}
+          content={message.content}
+          expertLabel={agent.name}
+          onClose={() => setDecisionOpen(false)}
+        />
+      ) : null}
     </article>
   );
 }
@@ -599,6 +637,7 @@ export function CoreWorkspace({
   referenceKeys,
   initialMessages,
   themes,
+  savedCounts,
 }: {
   projects: WorkspaceContextProject[];
   context: WorkspaceContext;
@@ -609,6 +648,7 @@ export function CoreWorkspace({
   referenceKeys: WorkspaceConversationExpert[];
   initialMessages: WorkspaceChatMessage[];
   themes: DevelopmentTheme[];
+  savedCounts: { notes: number; decisions: number; tasks: number };
 }) {
   const [messages, setMessages] = useState<CoreMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
@@ -934,6 +974,7 @@ export function CoreWorkspace({
       }
       setSaved((previous) => ({ ...previous, [message.id]: true }));
       setNotice('設計メモに保存しました。');
+      router.refresh();
     } catch {
       setError('設計メモを保存できませんでした');
     } finally {
@@ -1396,32 +1437,47 @@ export function CoreWorkspace({
             <p className="mt-1 text-[9px] leading-[1.6] text-muted">
               会話から保存した設計メモ・決定事項・タスクです。
             </p>
-            <ul className="mt-2 space-y-1.5 text-[10px]">
+            <ul className="mt-2 space-y-1 text-[10px]">
               <li>
                 <Link
                   href={notesHref}
-                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                  className="flex items-center justify-between gap-2 rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
                 >
-                  設計メモ
-                  <span className="text-[9px] text-muted">開く →</span>
+                  <span className="min-w-0">
+                    <span className="block font-medium">設計メモ</span>
+                    <span className="mt-0.5 block text-[8px] text-muted">回答を残すメモ</span>
+                  </span>
+                  <span className="shrink-0 text-[9px] text-muted">
+                    {savedCounts.notes} 件
+                  </span>
                 </Link>
               </li>
               <li>
                 <Link
                   href="/artifacts?tab=decisions"
-                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                  className="flex items-center justify-between gap-2 rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
                 >
-                  決定事項
-                  <span className="text-[9px] text-muted">{context.decisions.length} 件</span>
+                  <span className="min-w-0">
+                    <span className="block font-medium">決定事項</span>
+                    <span className="mt-0.5 block text-[8px] text-muted">今後守るルール</span>
+                  </span>
+                  <span className="shrink-0 text-[9px] text-muted">
+                    {savedCounts.decisions} 件
+                  </span>
                 </Link>
               </li>
               <li>
                 <Link
                   href="/artifacts?tab=tasks"
-                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                  className="flex items-center justify-between gap-2 rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
                 >
-                  タスク
-                  <span className="text-[9px] text-muted">開く →</span>
+                  <span className="min-w-0">
+                    <span className="block font-medium">タスク</span>
+                    <span className="mt-0.5 block text-[8px] text-muted">やることを分けたもの</span>
+                  </span>
+                  <span className="shrink-0 text-[9px] text-muted">
+                    {savedCounts.tasks} 件
+                  </span>
                 </Link>
               </li>
             </ul>
