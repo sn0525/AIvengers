@@ -379,11 +379,14 @@ export function DiscussionLog({ agents }: { agents: ChatAgentProgress[] }) {
   );
 
   return (
-    <details className="mt-3 rounded-panel border border-line bg-surface-2 px-3 py-2">
-      <summary className="cursor-pointer text-[10px] font-medium text-muted">
-        議論ログ（PM・SE・UI/UX・DB・QA）
+    <details
+      open
+      className="mt-3 rounded-panel border border-line bg-surface-2 px-3 py-2"
+    >
+      <summary className="cursor-pointer text-[11px] font-semibold text-ink-2">
+        5体チームの議論（PM・SE・UI/UX・DB・QA）
       </summary>
-      <div className="mt-2 max-h-80 space-y-3 overflow-y-auto border-t border-line pt-2">
+      <div className="mt-2 space-y-3 border-t border-line pt-2">
         {intermediate.map((agent) => {
           const progress = byId.get(agent.id);
           const status: ChatAgentStatus = progress?.status ?? 'waiting';

@@ -574,7 +574,10 @@ function LiveAnswer({
       </div>
       <div className="px-4 py-4">
         {isTeam ? (
-          <MultiAgentStrip agents={agents} />
+          <>
+            <MultiAgentStrip agents={agents} />
+            {agents.length > 0 ? <DiscussionLog agents={agents} /> : null}
+          </>
         ) : (
           <SingleAgentStrip
             agentId={expertKey}
