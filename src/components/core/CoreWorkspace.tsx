@@ -1266,39 +1266,6 @@ export function CoreWorkspace({
             tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col gap-4"
           >
-            {isTeam && hasTeamAnswer ? (
-              <section className="rounded-card border border-blue/30 bg-blue-soft p-3.5">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold text-blue-ink">
-                      5体チームの相談がまとまったら
-                    </p>
-                    <p className="mt-0.5 text-[10px] leading-[1.7] text-ink-2">
-                      各専門AIの開発テーマを整理して、PM AIとの開発に進みます。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void continueWithPm()}
-                    disabled={themeBusy || chat.isStreaming}
-                    className="inline-flex items-center gap-1.5 rounded-button bg-blue px-3 py-2 text-[11px] font-semibold text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {themeBusy ? (
-                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <ArrowRight size={13} aria-hidden="true" />
-                    )}
-                    {themeBusy ? 'テーマを整理中…' : 'PM AIとの開発に進む'}
-                  </button>
-                </div>
-                {themeError ? (
-                  <p role="alert" className="mt-2 rounded-panel bg-rose-soft px-3 py-2 text-[10px] text-rose">
-                    {themeError}
-                  </p>
-                ) : null}
-              </section>
-            ) : null}
-
             {!isTeam ? (
               <section className="rounded-card border border-line bg-surface p-3.5">
                 <p className="text-[9px] font-semibold tracking-[0.12em] text-muted">
@@ -1342,6 +1309,39 @@ export function CoreWorkspace({
                 content={chat.content}
                 citations={chat.citations}
               />
+            ) : null}
+
+            {isTeam && hasTeamAnswer ? (
+              <section className="rounded-card border border-blue/30 bg-blue-soft p-3.5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-blue-ink">
+                      5体チームの相談がまとまったら
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-[1.7] text-ink-2">
+                      各専門AIの開発テーマを整理して、PM AIとの開発に進みます。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void continueWithPm()}
+                    disabled={themeBusy || chat.isStreaming}
+                    className="inline-flex items-center gap-1.5 rounded-button bg-blue px-3 py-2 text-[11px] font-semibold text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {themeBusy ? (
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ArrowRight size={13} aria-hidden="true" />
+                    )}
+                    {themeBusy ? 'テーマを整理中…' : 'PM AIとの開発に進む'}
+                  </button>
+                </div>
+                {themeError ? (
+                  <p role="alert" className="mt-2 rounded-panel bg-rose-soft px-3 py-2 text-[10px] text-rose">
+                    {themeError}
+                  </p>
+                ) : null}
+              </section>
             ) : null}
 
             <div ref={endRef} />
