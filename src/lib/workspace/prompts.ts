@@ -87,7 +87,7 @@ export function buildWorkspaceSystemPrompt(
     agent.systemPrompt,
     '',
     '# 出力',
-    '結論、理由、決めること、次にやること、注意点の順で、やさしく整理してください。',
+    '結論、理由、次に決めること、注意点の順で、やさしく整理してください。',
   ].join('\n');
 }
 

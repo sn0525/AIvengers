@@ -972,7 +972,6 @@ export function CoreWorkspace({
         greeting:
           currentTheme.greeting ??
           `${expertLabel(expertKey)}だよ。まずはこのテーマを一緒に進めよう。`,
-        nextAction: currentTheme.nextAction ?? currentTheme.theme,
         decision:
           currentTheme.decision ?? 'このテーマで最初に決めることを整理しよう。',
       }
@@ -980,6 +979,34 @@ export function CoreWorkspace({
   const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
+  const pmProceedCard = isTeam && hasTeamAnswer ? (
+    <section className="rounded-card border border-blue/30 bg-blue-soft p-3">
+      <p className="text-[11px] font-semibold text-blue-ink">
+        5体チームの相談がまとまったら
+      </p>
+      <p className="mt-0.5 text-[10px] leading-[1.7] text-ink-2">
+        各専門AIの開発テーマを整理して、PM AIとの開発に進みます。
+      </p>
+      <button
+        type="button"
+        onClick={() => void continueWithPm()}
+        disabled={themeBusy || chat.isStreaming}
+        className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-button bg-blue px-3 py-2 text-[11px] font-semibold text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {themeBusy ? (
+          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <ArrowRight size={13} aria-hidden="true" />
+        )}
+        {themeBusy ? 'テーマを整理中…' : 'PM AIとの開発に進む'}
+      </button>
+      {themeError ? (
+        <p role="alert" className="mt-2 rounded-panel bg-rose-soft px-3 py-2 text-[10px] text-rose">
+          {themeError}
+        </p>
+      ) : null}
+    </section>
+  ) : null;
 
   return (
     <div className="flex min-h-dvh flex-col bg-paper text-ink">
@@ -1340,37 +1367,8 @@ export function CoreWorkspace({
               />
             ) : null}
 
-            {isTeam && hasTeamAnswer ? (
-              <section className="rounded-card border border-blue/30 bg-blue-soft p-3.5">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-semibold text-blue-ink">
-                      5体チームの相談がまとまったら
-                    </p>
-                    <p className="mt-0.5 text-[10px] leading-[1.7] text-ink-2">
-                      各専門AIの開発テーマを整理して、PM AIとの開発に進みます。
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => void continueWithPm()}
-                    disabled={themeBusy || chat.isStreaming}
-                    className="inline-flex items-center gap-1.5 rounded-button bg-blue px-3 py-2 text-[11px] font-semibold text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {themeBusy ? (
-                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                    ) : (
-                      <ArrowRight size={13} aria-hidden="true" />
-                    )}
-                    {themeBusy ? 'テーマを整理中…' : 'PM AIとの開発に進む'}
-                  </button>
-                </div>
-                {themeError ? (
-                  <p role="alert" className="mt-2 rounded-panel bg-rose-soft px-3 py-2 text-[10px] text-rose">
-                    {themeError}
-                  </p>
-                ) : null}
-              </section>
+            {pmProceedCard ? (
+              <div className="xl:hidden">{pmProceedCard}</div>
             ) : null}
 
             <div ref={endRef} />
@@ -1405,7 +1403,7 @@ export function CoreWorkspace({
           </section>
 
           <section className="mt-3 rounded-card border border-line bg-surface p-4">
-            <h2 className="text-[10px] font-bold text-ink">次の一手</h2>
+            <h2 className="text-[10px] font-bold text-ink">質問のヒント</h2>
             <div className="mt-2 space-y-1">
               {EXAMPLES.map((example) => (
                 <button
@@ -1463,6 +1461,9 @@ export function CoreWorkspace({
               </li>
             </ul>
           </section>
+          {pmProceedCard ? (
+            <div className="mt-3">{pmProceedCard}</div>
+          ) : null}
         </aside>
       </div>
 
@@ -1581,15 +1582,9 @@ export function CoreWorkspace({
                 <p className="text-[11px] leading-[1.6] text-ink">
                   {opening.greeting}
                 </p>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] leading-[1.5] text-ink-2">
-                  <span>
-                    <span className="font-semibold text-blue-ink">次にやること: </span>
-                    {opening.nextAction}
-                  </span>
-                  <span>
-                    <span className="font-semibold text-amber">決めること: </span>
-                    {opening.decision}
-                  </span>
+                <div className="mt-1 text-[10px] leading-[1.5] text-ink-2">
+                  <span className="font-semibold text-amber">次に決めること: </span>
+                  {opening.decision}
                 </div>
                 {currentTheme?.decisionOptions.length ? (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1">
