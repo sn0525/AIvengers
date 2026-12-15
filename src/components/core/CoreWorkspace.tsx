@@ -931,8 +931,11 @@ export function CoreWorkspace({
           </Link>
           <span className="text-faint">/</span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-semibold text-ink">
-              設計レビュー
+            <p
+              className="truncate text-[13px] font-semibold text-ink"
+              title={context.project.name}
+            >
+              {context.project.name}
             </p>
             <p className="truncate text-[10px] text-muted">
               {expertLabel(expertKey)} ・{' '}
