@@ -1195,23 +1195,55 @@ export function CoreWorkspace({
         ) : null}
 
         <div className="min-w-0 flex-1">
-          <div className="sticky top-16 z-10 -mx-4 mb-3 flex items-center gap-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur">
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-expanded={mobileNavOpen}
-              aria-controls="mobile-ai-drawer"
-              className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 shadow-card hover:bg-surface-2"
-            >
-              <PanelLeft size={14} aria-hidden="true" />
-              <span className="lg:hidden">AIを切り替え</span>
-              <span className="hidden lg:inline">
-                {desktopSidebarOpen ? '左タブを隠す' : '左タブを表示'}
-              </span>
-            </button>
-            <span className="truncate text-[10px] text-muted">
-              現在: {expertLabel(expertKey)}
-            </span>
+          <div className="sticky top-16 z-10 -mx-4 mb-3 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-expanded={mobileNavOpen}
+                aria-controls="mobile-ai-drawer"
+                className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 shadow-card hover:bg-surface-2"
+              >
+                <PanelLeft size={14} aria-hidden="true" />
+                <span className="lg:hidden">AIを切り替え</span>
+                <span className="hidden lg:inline">
+                  {desktopSidebarOpen ? '左タブを隠す' : '左タブを表示'}
+                </span>
+              </button>
+
+              {!isTeam ? (
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-panel border border-blue/20 bg-surface px-2 py-1.5 shadow-card">
+                  <span
+                    className={cn(
+                      'flex size-7 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-surface ring-2 ring-blue-soft',
+                      WORKSPACE_AGENT_COLOR_CLASS[currentExpert!.id],
+                    )}
+                    aria-hidden="true"
+                  >
+                    {currentExpert!.short}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[8px] font-semibold tracking-[0.08em] text-muted">
+                      {expertLabel(expertKey)} の開発テーマ
+                    </p>
+                    <p
+                      title={currentTheme ?? undefined}
+                      className={cn(
+                        'break-words text-[10px] leading-[1.5]',
+                        currentTheme ? 'font-semibold text-ink' : 'text-muted',
+                      )}
+                    >
+                      {currentTheme ??
+                        'まだテーマがありません。5体チームで相談して「PM AIとの開発に進む」を押してください。'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <span className="truncate text-[10px] text-muted">
+                  現在: {expertLabel(expertKey)}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -1266,23 +1298,6 @@ export function CoreWorkspace({
             tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col gap-4"
           >
-            {!isTeam ? (
-              <section className="rounded-card border border-line bg-surface p-3.5">
-                <p className="text-[9px] font-semibold tracking-[0.12em] text-muted">
-                  このAIの開発テーマ
-                </p>
-                {currentTheme ? (
-                  <p className="mt-1 text-[13px] font-semibold leading-[1.7] text-ink">
-                    {currentTheme}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-[10px] leading-[1.7] text-muted">
-                    まだテーマがありません。5体チームに相談し、「PM AIとの開発に進む」を押すと、各AIのテーマが決まります。
-                  </p>
-                )}
-              </section>
-            ) : null}
-
             {messages.length === 0 && !chat.isStreaming ? (
               <EmptyWorkspace expertKey={expertKey} />
             ) : null}
