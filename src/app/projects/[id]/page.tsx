@@ -17,6 +17,7 @@ import type {
   WorkspaceConversationExpert,
   WorkspaceConversationMode,
 } from '@/lib/workspace/chat-types';
+import { listDevelopmentThemes } from '@/lib/workspace/themes';
 
 function EmptyProject() {
   return (
@@ -146,6 +147,7 @@ export default async function ProjectWorkspacePage({
   }
 
   const initialMessages = await listMessages(conversation.id);
+  const themes = await listDevelopmentThemes(context.project.id);
   return (
     <CoreWorkspace
       key={conversation.id}
@@ -157,6 +159,7 @@ export default async function ProjectWorkspacePage({
       mode={mode}
       referenceKeys={referenceKeys}
       initialMessages={initialMessages}
+      themes={themes}
     />
   );
 }

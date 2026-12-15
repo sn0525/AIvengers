@@ -41,6 +41,7 @@ import type {
 import type { ChatAgentProgress, ChatFinishResult } from '@/hooks/useChatStream';
 import { useChatStream } from '@/hooks/useChatStream';
 import type { WorkspaceCitation } from '@/lib/workspace/rag-types';
+import type { DevelopmentTheme } from '@/lib/workspace/theme-types';
 import { cn } from '@/lib/utils/cn';
 import { SkipLink } from '@/components/workspace/SkipLink';
 import { ConfirmDialog } from '@/components/workspace/ConfirmDialog';
@@ -611,6 +612,7 @@ export function CoreWorkspace({
   mode,
   referenceKeys,
   initialMessages,
+  themes,
 }: {
   projects: WorkspaceContextProject[];
   context: WorkspaceContext;
@@ -620,6 +622,7 @@ export function CoreWorkspace({
   mode: WorkspaceConversationMode;
   referenceKeys: WorkspaceConversationExpert[];
   initialMessages: WorkspaceChatMessage[];
+  themes: DevelopmentTheme[];
 }) {
   const [messages, setMessages] = useState<CoreMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
@@ -633,6 +636,8 @@ export function CoreWorkspace({
   const [deletingConversation, setDeletingConversation] =
     useState<WorkspaceConversation | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
+  const [themeBusy, setThemeBusy] = useState(false);
+  const [themeError, setThemeError] = useState<string | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [input, setInput] = useState('');
@@ -852,6 +857,41 @@ export function CoreWorkspace({
     }
   };
 
+  const continueWithPm = async () => {
+    if (themeBusy || chat.isStreaming) return;
+    setThemeBusy(true);
+    setThemeError(null);
+    try {
+      const response = await fetch('/api/workspace/themes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: context.project.id,
+          conversationId: conversation.id,
+        }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          typeof payload === 'object' &&
+          payload !== null &&
+          typeof (payload as { error?: { message?: unknown } }).error?.message ===
+            'string'
+            ? (payload as { error: { message: string } }).error.message
+            : '開発テーマを整理できませんでした';
+        setThemeError(message);
+        return;
+      }
+      router.push(
+        workspaceHref(context.project.id, 'pm', mode, referenceKeys),
+      );
+    } catch {
+      setThemeError('開発テーマを整理できませんでした');
+    } finally {
+      setThemeBusy(false);
+    }
+  };
+
   const sendMessage = (text: string) => {
     const value = text.trim();
     if (!value || chat.isStreaming) return;
@@ -916,6 +956,14 @@ export function CoreWorkspace({
 
   const isTeam = expertKey === 'team';
   const currentExpert = isTeam ? null : getWorkspaceAgent(expertKey);
+  const themeByExpert = new Map(
+    themes.map((item) => [item.expertKey, item.theme]),
+  );
+  const currentTheme =
+    !isTeam && currentExpert
+      ? themeByExpert.get(currentExpert.id as DevelopmentTheme['expertKey'])
+      : undefined;
+  const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
 
@@ -1218,6 +1266,56 @@ export function CoreWorkspace({
             tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col gap-4"
           >
+            {isTeam && hasTeamAnswer ? (
+              <section className="rounded-card border border-blue/30 bg-blue-soft p-3.5">
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[11px] font-semibold text-blue-ink">
+                      5体チームの相談がまとまったら
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-[1.7] text-ink-2">
+                      各専門AIの開発テーマを整理して、PM AIとの開発に進みます。
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void continueWithPm()}
+                    disabled={themeBusy || chat.isStreaming}
+                    className="inline-flex items-center gap-1.5 rounded-button bg-blue px-3 py-2 text-[11px] font-semibold text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {themeBusy ? (
+                      <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ArrowRight size={13} aria-hidden="true" />
+                    )}
+                    {themeBusy ? 'テーマを整理中…' : 'PM AIとの開発に進む'}
+                  </button>
+                </div>
+                {themeError ? (
+                  <p role="alert" className="mt-2 rounded-panel bg-rose-soft px-3 py-2 text-[10px] text-rose">
+                    {themeError}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
+            {!isTeam ? (
+              <section className="rounded-card border border-line bg-surface p-3.5">
+                <p className="text-[9px] font-semibold tracking-[0.12em] text-muted">
+                  このAIの開発テーマ
+                </p>
+                {currentTheme ? (
+                  <p className="mt-1 text-[13px] font-semibold leading-[1.7] text-ink">
+                    {currentTheme}
+                  </p>
+                ) : (
+                  <p className="mt-1 text-[10px] leading-[1.7] text-muted">
+                    まだテーマがありません。5体チームに相談し、「PM AIとの開発に進む」を押すと、各AIのテーマが決まります。
+                  </p>
+                )}
+              </section>
+            ) : null}
+
             {messages.length === 0 && !chat.isStreaming ? (
               <EmptyWorkspace expertKey={expertKey} />
             ) : null}
