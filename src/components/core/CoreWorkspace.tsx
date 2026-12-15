@@ -1311,54 +1311,6 @@ export function CoreWorkspace({
             tabIndex={-1}
             className="flex min-h-0 flex-1 flex-col gap-4"
           >
-            {!isTeam && opening ? (
-              <section
-                aria-label={`${expertLabel(expertKey)} AI からの提案`}
-                className="flex items-start gap-2.5"
-              >
-                <span
-                  className={cn(
-                    'flex size-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-surface ring-2 ring-blue-soft',
-                    WORKSPACE_AGENT_COLOR_CLASS[currentExpert!.id],
-                  )}
-                  aria-hidden="true"
-                >
-                  {currentExpert!.short}
-                </span>
-                <div className="min-w-0 flex-1 rounded-card rounded-tl-md border border-blue/20 bg-surface p-4 shadow-card">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-[11px] font-bold text-ink">
-                      {expertLabel(expertKey)} AI から
-                    </p>
-                    <span className="rounded-chip bg-blue-soft px-1.5 py-0.5 text-[8px] font-medium text-blue-ink">
-                      最初に話すこと
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-[13px] leading-[1.9] text-ink">
-                    {opening.greeting}
-                  </p>
-                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-panel bg-blue-soft px-3 py-2">
-                      <p className="text-[9px] font-semibold tracking-[0.08em] text-blue-ink">
-                        次にやること
-                      </p>
-                      <p className="mt-0.5 text-[12px] leading-[1.7] text-ink">
-                        {opening.nextAction}
-                      </p>
-                    </div>
-                    <div className="rounded-panel bg-amber-soft px-3 py-2">
-                      <p className="text-[9px] font-semibold tracking-[0.08em] text-amber">
-                        決めること
-                      </p>
-                      <p className="mt-0.5 text-[12px] leading-[1.7] text-ink">
-                        {opening.decision}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </section>
-            ) : null}
-
             {messages.length === 0 && !chat.isStreaming ? (
               <EmptyWorkspace expertKey={expertKey} />
             ) : null}
@@ -1605,6 +1557,41 @@ export function CoreWorkspace({
             <p role="status" className="mb-2 rounded-panel border border-teal/30 bg-teal-soft px-3 py-2 text-[11px] text-teal">
               {notice}
             </p>
+          ) : null}
+
+          {!isTeam && opening ? (
+            <section
+              aria-label={`${expertLabel(expertKey)} AI からの提案`}
+              className="mb-2 flex items-start gap-2 rounded-panel border border-blue/20 bg-surface px-2.5 py-2 shadow-card"
+            >
+              <span
+                className={cn(
+                  'flex size-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-surface ring-2 ring-blue-soft',
+                  WORKSPACE_AGENT_COLOR_CLASS[currentExpert!.id],
+                )}
+                aria-hidden="true"
+              >
+                {currentExpert!.short}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[9px] font-semibold text-muted">
+                  {expertLabel(expertKey)} AI から
+                </p>
+                <p className="text-[11px] leading-[1.6] text-ink">
+                  {opening.greeting}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] leading-[1.5] text-ink-2">
+                  <span>
+                    <span className="font-semibold text-blue-ink">次にやること: </span>
+                    {opening.nextAction}
+                  </span>
+                  <span>
+                    <span className="font-semibold text-amber">決めること: </span>
+                    {opening.decision}
+                  </span>
+                </div>
+              </div>
+            </section>
           ) : null}
 
           <form
