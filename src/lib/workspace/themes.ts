@@ -21,6 +21,7 @@ type ThemeRow = {
   theme: string;
   decision: string | null;
   next_decision: string | null;
+  ready_for_next: boolean;
   decision_options: unknown;
   greeting: string | null;
   step_name: string | null;
@@ -34,6 +35,7 @@ function toTheme(row: ThemeRow): DevelopmentTheme {
     theme: row.theme,
     decision: row.decision,
     nextDecision: row.next_decision,
+    readyForNext: Boolean(row.ready_for_next),
     decisionOptions: Array.isArray(row.decision_options)
       ? row.decision_options.filter((item): item is string => typeof item === 'string')
       : [],
@@ -51,7 +53,7 @@ export async function listDevelopmentThemes(
   projectId: string,
 ): Promise<DevelopmentTheme[]> {
   const result = await query<ThemeRow>(
-    `SELECT expert_key, theme, decision, next_decision, decision_options, greeting, step_name,
+    `SELECT expert_key, theme, decision, next_decision, ready_for_next, decision_options, greeting, step_name,
             source_conversation_id, updated_at
        FROM ws_development_themes
       WHERE project_id = $1`,
@@ -71,14 +73,15 @@ export async function saveDevelopmentThemes(
     if (!theme?.theme.trim()) continue;
     await query(
       `INSERT INTO ws_development_themes
-         (project_id, expert_key, theme, decision, next_decision, decision_options,
-          greeting, step_name, source_conversation_id, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+         (project_id, expert_key, theme, decision, next_decision, ready_for_next,
+          decision_options, greeting, step_name, source_conversation_id, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
        ON CONFLICT (project_id, expert_key)
        DO UPDATE SET theme = EXCLUDED.theme,
                      next_action = null,
                      decision = EXCLUDED.decision,
                      next_decision = EXCLUDED.next_decision,
+                     ready_for_next = EXCLUDED.ready_for_next,
                      decision_options = EXCLUDED.decision_options,
                      greeting = EXCLUDED.greeting,
                      step_name = EXCLUDED.step_name,
@@ -90,6 +93,7 @@ export async function saveDevelopmentThemes(
         theme.theme.trim(),
         theme.decision.trim() || null,
         theme.nextDecision.trim() || null,
+        theme.readyForNext,
         JSON.stringify(theme.decisionOptions),
         theme.greeting.trim() || null,
         stepName || null,
@@ -186,6 +190,7 @@ export async function generateDevelopmentThemes(
           theme,
           decision: `${theme} の最初の判断`,
           nextDecision: `${theme} の次の判断`,
+          readyForNext: false,
           greeting: `「${theme}」を一緒に進めよう。`,
           decisionOptions: [],
         };
@@ -212,6 +217,7 @@ export async function generateDevelopmentThemes(
         ),
         ['次は'],
       ),
+      readyForNext: false,
       greeting: textValue(
         record.greeting,
         `「${theme}」を一緒に進めよう。`,
@@ -229,4 +235,86 @@ export async function generateDevelopmentThemes(
     throw new Error('5 体分の開発テーマが揃いませんでした');
   }
   return themes;
+}
+
+const ROLE_LABEL: Record<DevelopmentThemeExpert, string> = {
+  pm: 'PM AI',
+  se: 'SE AI',
+  uiux: 'UI/UX AI',
+  db: 'DB AI',
+  qa: 'QA AI',
+};
+
+export async function generateExpertProposal(input: {
+  projectName: string;
+  expertKey: DevelopmentThemeExpert;
+  stepName: string;
+  nextStepName: string;
+  theme: string;
+  messages: WorkspaceChatMessage[];
+}): Promise<GeneratedDevelopmentTheme> {
+  const result = await chatCompletion(
+    [
+      {
+        role: 'system',
+        content:
+          'あなたはAIvengersの専門AIです。入力欄の上に出す提案を、会話の最新の応答に合わせて更新してください。やさしい日本語で、専門用語を避け、中学生にも伝わる言い方にしてください。JSONだけを出力し、説明文やコードフェンスは付けないでください。\n各項目:\n- theme: 開発テーマ（現在のテーマを維持してよい）\n- decision: 今の会話で「まずは」決めること（話し言葉で1文、80文字以内。値に「まずは」は書かない。「合格ライン」は使わず、数字で決める場合は「合格の条件」のように具体的に書く）\n- nextDecision: 「まずは」が決まった後、「次は」決めること（話し言葉で1文、80文字以内。値に「次は」は書かない）\n- decisionOptions: decision を数字で選ぶ場合の選択肢。数字と単位を入れた短い文を2〜4個。数字で選ばない場合は []\n- greeting: 画面で話しかける第一声（話し言葉で2文以内）\n- readyForNext: このAIの担当範囲で決めることが十分まとまり、次のAIに進んでよければ true。まだ決めること・確認が残っている、またはユーザーがまだ選んでいない場合は false\n出力形式:\n{"theme":"...","decision":"...","nextDecision":"...","decisionOptions":[],"greeting":"...","readyForNext":false}',
+      },
+      {
+        role: 'user',
+        content: `プロジェクト名: ${input.projectName}\n現在の担当: ${ROLE_LABEL[input.expertKey]}\n現在の工程: ${input.stepName}\n次の工程: ${input.nextStepName}\n開発テーマ: ${input.theme}\n\nこれまでの会話:\n${excerpt(input.messages)}`,
+      },
+    ],
+    {
+      temperature: 0.2,
+      thinking: false,
+      maxTokens: 1600,
+    },
+  );
+
+  const text = result.text.trim();
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) {
+    throw new Error('AI提案の JSON を取得できませんでした');
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    throw new Error('AI提案の JSON を解析できませんでした');
+  }
+  if (typeof parsed !== 'object' || parsed === null) {
+    throw new Error('AI提案の形式が正しくありません');
+  }
+  const record = parsed as Record<string, unknown>;
+  const theme = textValue(record.theme, input.theme);
+  const decision = stripSequenceLabel(
+    textValue(record.decision ?? record.decide, '次に決めることを整理しよう'),
+    ['まずは'],
+  );
+  const nextDecision = stripSequenceLabel(
+    textValue(
+      record.nextDecision ?? record.next_decision,
+      '次の工程に向けて準備をしよう',
+    ),
+    ['次は'],
+  );
+  return {
+    theme: theme || input.theme,
+    decision,
+    nextDecision,
+    readyForNext: record.readyForNext === true,
+    decisionOptions: Array.isArray(record.decisionOptions)
+      ? record.decisionOptions
+          .filter((value): value is string => typeof value === 'string')
+          .map((value) => value.trim())
+          .filter(Boolean)
+          .slice(0, 4)
+      : [],
+    greeting: textValue(
+      record.greeting,
+      `${ROLE_LABEL[input.expertKey]}だよ。最新の回答をもとに、次に決めることを整理したよ。`,
+    ),
+  };
 }

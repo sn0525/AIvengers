@@ -107,6 +107,16 @@ function expertLabel(expertKey: WorkspaceConversationExpert): string {
     : `${getWorkspaceAgent(expertKey).name} AI`;
 }
 
+const NEXT_EXPERT: Partial<
+  Record<WorkspaceConversationExpert, WorkspaceConversationExpert>
+> = {
+  pm: 'se',
+  se: 'uiux',
+  uiux: 'db',
+  db: 'qa',
+  qa: 'pm',
+};
+
 function workspaceHref(
   projectId: string,
   expertKey: WorkspaceConversationExpert,
@@ -665,6 +675,7 @@ export function CoreWorkspace({
   const [themeBusy, setThemeBusy] = useState(false);
   const [themeError, setThemeError] = useState<string | null>(null);
   const [themeList, setThemeList] = useState<DevelopmentTheme[]>(themes);
+  const [proposalUpdating, setProposalUpdating] = useState(false);
   const [selectedDecisionOption, setSelectedDecisionOption] = useState<string | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -676,6 +687,38 @@ export function CoreWorkspace({
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const themeSyncRef = useRef<string | null>(null);
+  const proposalSyncRef = useRef(false);
+
+  const syncProposal = useCallback(async () => {
+    if (expertKey === 'team' || proposalSyncRef.current) return;
+    proposalSyncRef.current = true;
+    setProposalUpdating(true);
+    try {
+      const response = await fetch('/api/workspace/themes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: context.project.id,
+          conversationId: conversation.id,
+          expertKey,
+        }),
+      });
+      if (!response.ok) return;
+      const payload: unknown = await response.json();
+      const next =
+        typeof payload === 'object' && payload !== null
+          ? (payload as { themes?: unknown }).themes
+          : null;
+      if (Array.isArray(next)) {
+        setThemeList(next as DevelopmentTheme[]);
+      }
+    } catch {
+      // The previous proposal remains until the next successful update.
+    } finally {
+      proposalSyncRef.current = false;
+      setProposalUpdating(false);
+    }
+  }, [context.project.id, conversation.id, expertKey]);
 
   const handleFinish = useCallback(
     (result: ChatFinishResult) => {
@@ -706,8 +749,11 @@ export function CoreWorkspace({
           localStatus: result.status,
         },
       ]);
+      if (result.content.trim()) {
+        void syncProposal();
+      }
     },
-    [conversation.id],
+    [conversation.id, syncProposal],
   );
 
   const chat = useChatStream({
@@ -1048,6 +1094,7 @@ export function CoreWorkspace({
       }
     : null;
   const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
+  const nextExpert = !isTeam ? NEXT_EXPERT[expertKey] : undefined;
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
   const pmProceedCard = isTeam && hasTeamAnswer ? (
@@ -1694,6 +1741,39 @@ export function CoreWorkspace({
                     <span className="font-semibold text-blue-ink">次は: </span>
                     {opening.nextDecision}
                   </div>
+                ) : null}
+                {currentTheme?.readyForNext && nextExpert && !chat.isStreaming ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(
+                        workspaceHref(
+                          context.project.id,
+                          nextExpert,
+                          mode,
+                          referenceKeys,
+                        ),
+                      )
+                    }
+                    className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-button bg-blue px-3 py-1.5 text-[11px] font-semibold text-surface hover:bg-blue-ink"
+                  >
+                    次のAIに進む: {expertLabel(nextExpert)}
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+                {currentTheme &&
+                nextExpert &&
+                !currentTheme.readyForNext &&
+                !proposalUpdating ? (
+                  <p className="mt-1 text-[8px] leading-[1.5] text-muted">
+                    このAIでの決めることがまとまると、次のAIへ進むボタンが表示されます。
+                  </p>
+                ) : null}
+                {proposalUpdating ? (
+                  <p className="mt-1 flex items-center gap-1 text-[8px] text-muted">
+                    <Loader2 size={10} className="animate-spin" aria-hidden="true" />
+                    最新の応答から提案を更新中…
+                  </p>
                 ) : null}
               </div>
             </section>

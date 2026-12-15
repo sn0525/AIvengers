@@ -5,6 +5,7 @@ export type DevelopmentTheme = {
   theme: string;
   decision: string | null;
   nextDecision: string | null;
+  readyForNext: boolean;
   decisionOptions: string[];
   greeting: string | null;
   stepName: string | null;
@@ -16,6 +17,7 @@ export type GeneratedDevelopmentTheme = {
   theme: string;
   decision: string;
   nextDecision: string;
+  readyForNext: boolean;
   decisionOptions: string[];
   greeting: string;
 };

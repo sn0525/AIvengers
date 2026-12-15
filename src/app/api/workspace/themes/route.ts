@@ -9,6 +9,7 @@ import {
 import { getWorkspaceContext } from '@/lib/workspace/repository';
 import {
   generateDevelopmentThemes,
+  generateExpertProposal,
   listDevelopmentThemes,
   saveDevelopmentThemes,
 } from '@/lib/workspace/themes';
@@ -16,6 +17,7 @@ import {
 const schema = z.object({
   projectId: z.string().uuid(),
   conversationId: z.string().uuid().optional(),
+  expertKey: z.enum(['pm', 'se', 'uiux', 'db', 'qa']).optional(),
 });
 
 function jsonError(status: number, code: string, message: string) {
@@ -39,6 +41,64 @@ export async function POST(request: Request) {
   if (!context) {
     return jsonError(404, 'NOT_FOUND', 'プロジェクトが見つかりません');
   }
+
+  const activeStep = context.steps.find((step) => step.status === 'active');
+  const stepName = activeStep?.name ?? '未設定';
+  const nextStepName = activeStep
+    ? [...context.steps]
+        .filter((step) => step.ordinal > activeStep.ordinal)
+        .sort((left, right) => left.ordinal - right.ordinal)[0]?.name ?? 'なし'
+    : 'なし';
+  await initializeStoredApiKey();
+
+  if (parsed.data.expertKey) {
+    if (!parsed.data.conversationId) {
+      return jsonError(400, 'VALIDATION_ERROR', '会話が必要です');
+    }
+    const conversation = await getConversationForExpert(
+      parsed.data.conversationId,
+      context.project.id,
+      parsed.data.expertKey,
+    );
+    if (!conversation) {
+      return jsonError(404, 'NOT_FOUND', 'AIの会話が見つかりません');
+    }
+    const messages = await listMessages(conversation.id);
+    if (!messages.some((message) => message.role === 'assistant')) {
+      return jsonError(400, 'NO_AI_ANSWER', '先にAIの回答を待ってください');
+    }
+    const currentThemes = await listDevelopmentThemes(context.project.id);
+    const currentTheme = currentThemes.find(
+      (theme) => theme.expertKey === parsed.data.expertKey,
+    );
+    try {
+      const generated = await generateExpertProposal({
+        projectName: context.project.name,
+        expertKey: parsed.data.expertKey,
+        stepName,
+        nextStepName,
+        theme: currentTheme?.theme ?? '',
+        messages,
+      });
+      await saveDevelopmentThemes(
+        context.project.id,
+        { [parsed.data.expertKey]: generated },
+        conversation.id,
+        stepName,
+      );
+    } catch (error) {
+      console.error('workspace themes: proposal update failed', error);
+      return jsonError(
+        502,
+        'PROPOSAL_UPDATE_FAILED',
+        '提案を更新できませんでした。もう一度お試しください',
+      );
+    }
+    return NextResponse.json({
+      themes: await listDevelopmentThemes(context.project.id),
+    });
+  }
+
   let conversation = parsed.data.conversationId
     ? await getConversationForExpert(
         parsed.data.conversationId,
@@ -47,7 +107,10 @@ export async function POST(request: Request) {
       )
     : null;
   if (!conversation) {
-    const teamConversations = await listConversations(context.project.id, 'team');
+    const teamConversations = await listConversations(
+      context.project.id,
+      'team',
+    );
     conversation = teamConversations[0] ?? null;
   }
   if (!conversation) {
@@ -58,14 +121,6 @@ export async function POST(request: Request) {
     return jsonError(400, 'NO_TEAM_ANSWER', '先に5体チームの回答を待ってください');
   }
 
-  const activeStep = context.steps.find((step) => step.status === 'active');
-  const stepName = activeStep?.name ?? '未設定';
-  const nextStepName = activeStep
-    ? [...context.steps]
-        .filter((step) => step.ordinal > activeStep.ordinal)
-        .sort((left, right) => left.ordinal - right.ordinal)[0]?.name ?? 'なし'
-    : 'なし';
-  await initializeStoredApiKey();
   try {
     const generated = await generateDevelopmentThemes(
       context.project.name,
