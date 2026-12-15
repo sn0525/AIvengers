@@ -1223,13 +1223,13 @@ export function CoreWorkspace({
                     {currentExpert!.short}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-[8px] font-semibold tracking-[0.08em] text-muted">
+                    <p className="text-[10px] font-semibold tracking-[0.08em] text-muted">
                       {expertLabel(expertKey)} の開発テーマ
                     </p>
                     <p
                       title={currentTheme ?? undefined}
                       className={cn(
-                        'break-words text-[10px] leading-[1.5]',
+                        'break-words text-[14px] leading-[1.6]',
                         currentTheme ? 'font-semibold text-ink' : 'text-muted',
                       )}
                     >
