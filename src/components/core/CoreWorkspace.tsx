@@ -9,10 +9,13 @@ import {
   Check,
   Loader2,
   PanelLeft,
+  Pencil,
   Plus,
+  RefreshCw,
   Send,
   Settings,
   Square,
+  Trash2,
   Users,
   History,
   X,
@@ -39,6 +42,7 @@ import { useChatStream } from '@/hooks/useChatStream';
 import type { WorkspaceCitation } from '@/lib/workspace/rag-types';
 import { cn } from '@/lib/utils/cn';
 import { SkipLink } from '@/components/workspace/SkipLink';
+import { ConfirmDialog } from '@/components/workspace/ConfirmDialog';
 import {
   DiscussionLog,
   MarkdownContent,
@@ -243,12 +247,14 @@ function ExpertTabs({
 
 function ReferenceSelector({
   projectId,
+  conversationId,
   expertKey,
   mode,
   referenceKeys,
   disabled,
 }: {
   projectId: string;
+  conversationId: string;
   expertKey: WorkspaceConversationExpert;
   mode: WorkspaceConversationMode;
   referenceKeys: WorkspaceConversationExpert[];
@@ -267,7 +273,7 @@ function ReferenceSelector({
     const next = referenceKeys.includes(key)
       ? referenceKeys.filter((item) => item !== key)
       : [...referenceKeys, key];
-    router.push(workspaceHref(projectId, expertKey, mode, next));
+    router.push(workspaceHref(projectId, expertKey, mode, next, conversationId));
   };
 
   return (
@@ -620,6 +626,12 @@ export function CoreWorkspace({
   const [creating, setCreating] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const [deletingConversation, setDeletingConversation] =
+    useState<WorkspaceConversation | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [input, setInput] = useState('');
@@ -680,7 +692,28 @@ export function CoreWorkspace({
   useEffect(() => {
     if (!mobileNavOpen) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMobileNavOpen(false);
+      if (event.key === 'Escape') {
+        setMobileNavOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const root = document.getElementById('mobile-ai-drawer');
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -748,6 +781,73 @@ export function CoreWorkspace({
       setError('新しい会話を作成できませんでした');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const startRename = (item: WorkspaceConversation) => {
+    setRenamingId(item.id);
+    setRenameTitle(item.title);
+    setError(null);
+  };
+
+  const submitRename = async (id: string) => {
+    const title = renameTitle.trim();
+    if (!title || renaming) return;
+    setRenaming(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/workspace/conversations/${encodeURIComponent(id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId: context.project.id,
+            title,
+          }),
+        },
+      );
+      if (!response.ok) {
+        setError('会話名を変更できませんでした');
+        return;
+      }
+      setRenamingId(null);
+      setNotice('会話名を変更しました');
+      router.refresh();
+    } catch {
+      setError('会話名を変更できませんでした');
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const deleteSelectedConversation = async () => {
+    if (!deletingConversation || deletingBusy) return;
+    const target = deletingConversation;
+    setDeletingBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/workspace/conversations/${encodeURIComponent(target.id)}?projectId=${encodeURIComponent(context.project.id)}`,
+        { method: 'DELETE' },
+      );
+      if (!response.ok) {
+        setError('会話を削除できませんでした');
+        return;
+      }
+      setDeletingConversation(null);
+      setNotice('会話を削除しました');
+      if (target.id === conversation.id) {
+        router.push(
+          workspaceHref(context.project.id, expertKey, mode, referenceKeys),
+        );
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setError('会話を削除できませんでした');
+    } finally {
+      setDeletingBusy(false);
     }
   };
 
@@ -861,42 +961,119 @@ export function CoreWorkspace({
               <p className="px-2 py-1 text-[9px] text-muted">
                 {expertLabel(expertKey)} の会話
               </p>
-              <ul className="max-h-64 space-y-0.5 overflow-y-auto">
+              <ul className="max-h-72 space-y-0.5 overflow-y-auto">
                 {conversations.map((item) => (
                   <li key={item.id}>
-                    <Link
-                      href={workspaceHref(
-                        context.project.id,
-                        expertKey,
-                        mode,
-                        referenceKeys,
-                        item.id,
-                      )}
-                      aria-current={item.id === conversation.id ? 'page' : undefined}
-                      className={cn(
-                        'block rounded px-2 py-1.5 text-[10px]',
-                        item.id === conversation.id
-                          ? 'bg-blue-soft text-blue-ink'
-                          : 'text-ink-2 hover:bg-surface-2',
-                      )}
-                    >
-                      <span className="block truncate">
-                        {item.title === '新しい会話'
-                          ? '新しい会話'
-                          : item.title}
-                      </span>
-                      <span className="mt-0.5 block text-[8px] text-muted">
-                        {DATE_FORMATTER.format(new Date(item.updatedAt))}
-                      </span>
-                    </Link>
+                    {renamingId === item.id ? (
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void submitRename(item.id);
+                        }}
+                        className="flex items-center gap-1 rounded px-1 py-1"
+                      >
+                        <input
+                          value={renameTitle}
+                          onChange={(event) => setRenameTitle(event.target.value)}
+                          maxLength={80}
+                          autoFocus
+                          aria-label="会話名"
+                          className="min-w-0 flex-1 rounded-button border border-blue bg-surface px-2 py-1 text-[10px] text-ink outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={renaming || !renameTitle.trim()}
+                          aria-label="会話名を保存"
+                          className="inline-flex size-6 items-center justify-center rounded text-blue-ink hover:bg-blue-soft disabled:text-faint"
+                        >
+                          <Check size={12} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingId(null)}
+                          aria-label="名前変更をキャンセル"
+                          className="inline-flex size-6 items-center justify-center rounded text-muted hover:bg-surface-2"
+                        >
+                          <X size={12} aria-hidden="true" />
+                        </button>
+                      </form>
+                    ) : (
+                      <div
+                        className={cn(
+                          'flex items-start gap-0.5 rounded',
+                          item.id === conversation.id
+                            ? 'bg-blue-soft'
+                            : 'hover:bg-surface-2',
+                        )}
+                      >
+                        <Link
+                          href={workspaceHref(
+                            context.project.id,
+                            expertKey,
+                            mode,
+                            referenceKeys,
+                            item.id,
+                          )}
+                          aria-current={
+                            item.id === conversation.id ? 'page' : undefined
+                          }
+                          className="min-w-0 flex-1 rounded px-2 py-1.5 text-[10px]"
+                        >
+                          <span
+                            className={cn(
+                              'block truncate',
+                              item.id === conversation.id
+                                ? 'text-blue-ink'
+                                : 'text-ink-2',
+                            )}
+                          >
+                            {item.title}
+                          </span>
+                          <span className="mt-0.5 block text-[8px] text-muted">
+                            {DATE_FORMATTER.format(new Date(item.updatedAt))}
+                          </span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => startRename(item)}
+                          disabled={chat.isStreaming}
+                          aria-label={`${item.title} の名前を変更`}
+                          title="名前を変更"
+                          className="mt-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:bg-surface-2 hover:text-ink-2 disabled:opacity-40"
+                        >
+                          <Pencil size={11} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingConversation(item)}
+                          disabled={chat.isStreaming}
+                          aria-label={`${item.title} を削除`}
+                          title="削除"
+                          className="mt-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:bg-rose-soft hover:text-rose disabled:opacity-40"
+                        >
+                          <Trash2 size={11} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
             </div>
           </details>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            disabled={chat.isStreaming}
+            title="他のPCの更新を反映"
+            aria-label="最新の状態に更新"
+            className="inline-flex items-center gap-1 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
+          >
+            <RefreshCw size={12} aria-hidden="true" />
+            更新
+          </button>
           <div className="flex items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5">
             <Link
-              href={workspaceHref(context.project.id, expertKey, 'project', referenceKeys)}
+              href={workspaceHref(context.project.id, expertKey, 'project', referenceKeys, conversation.id)}
               aria-current={mode === 'project' ? 'page' : undefined}
               className={cn(
                 'rounded-button px-2 py-1 text-[10px] font-medium',
@@ -908,7 +1085,7 @@ export function CoreWorkspace({
               資料に基づく
             </Link>
             <Link
-              href={workspaceHref(context.project.id, expertKey, 'free', referenceKeys)}
+              href={workspaceHref(context.project.id, expertKey, 'free', referenceKeys, conversation.id)}
               aria-current={mode === 'free' ? 'page' : undefined}
               className={cn(
                 'rounded-button px-2 py-1 text-[10px] font-medium',
@@ -969,7 +1146,7 @@ export function CoreWorkspace({
               <PanelLeft size={14} aria-hidden="true" />
               <span className="lg:hidden">AIを切り替え</span>
               <span className="hidden lg:inline">
-                {desktopSidebarOpen ? 'AIタブを隠す' : 'AIタブを表示'}
+                {desktopSidebarOpen ? '左タブを隠す' : '左タブを表示'}
               </span>
             </button>
             <span className="truncate text-[10px] text-muted">
@@ -999,18 +1176,9 @@ export function CoreWorkspace({
                   : 'この専門 AI との会話だけを表示しています'}
               </p>
             </div>
-            <span
-              className={cn(
-                'ml-auto inline-flex items-center gap-1 rounded-chip px-2 py-0.5 text-[9px] font-medium',
-                mode === 'project'
-                  ? 'bg-teal-soft text-teal'
-                  : 'bg-amber-soft text-amber',
-              )}
-            >
-              {mode === 'project' ? '資料参照' : '資料なし・自由'}
-            </span>
             <ReferenceSelector
               projectId={context.project.id}
+              conversationId={conversation.id}
               expertKey={expertKey}
               mode={mode}
               referenceKeys={referenceKeys}
@@ -1158,6 +1326,18 @@ export function CoreWorkspace({
           </section>
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deletingConversation)}
+        title="会話を削除しますか？"
+        description={`「${deletingConversation?.title ?? ''}」のメッセージと実行履歴を削除します。元に戻せません。`}
+        confirmLabel="削除する"
+        busy={deletingBusy}
+        onConfirm={() => void deleteSelectedConversation()}
+        onCancel={() => {
+          if (!deletingBusy) setDeletingConversation(null);
+        }}
+      />
 
       <div
         className={cn(

@@ -458,6 +458,38 @@ export async function getConversationForExpert(
   return row ? toConversation(row) : null;
 }
 
+export async function updateConversationTitle(
+  conversationId: string,
+  projectId: string,
+  title: string,
+): Promise<WorkspaceConversation | null> {
+  const result = await query<ConversationRow>(
+    `UPDATE ws_conversations
+        SET title = $3
+      WHERE id = $1
+        AND project_id = $2
+        AND experiment_session_id IS NULL
+      RETURNING id, project_id, title, condition, created_at, updated_at`,
+    [conversationId, projectId, title],
+  );
+  const row = result.rows[0];
+  return row ? toConversation(row) : null;
+}
+
+export async function deleteConversation(
+  conversationId: string,
+  projectId: string,
+): Promise<boolean> {
+  const result = await query(
+    `DELETE FROM ws_conversations
+      WHERE id = $1
+        AND project_id = $2
+        AND experiment_session_id IS NULL`,
+    [conversationId, projectId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
 export async function createConversation(
   projectId: string,
   expertKey: WorkspaceConversationExpert,

@@ -291,15 +291,23 @@ export function SingleAgentStrip({
 
 export function MultiAgentStrip({ agents }: { agents: ChatAgentProgress[] }) {
   const byId = new Map(agents.map((agent) => [agent.expertId, agent]));
+  const active = agents.find((agent) => agent.status === 'running');
+  const pending = agents.some((agent) => agent.status === 'waiting');
 
   return (
-    <div className="rounded-panel border border-line bg-surface-2 p-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-1">
+    <details
+      className="rounded-panel border border-line bg-surface-2 p-2.5"
+      open={active || pending ? true : undefined}
+    >
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-1 [&::-webkit-details-marker]:hidden">
         <p className="text-[10px] font-medium text-ink-2">
           エージェント実行
+          <span className="ml-1 font-normal text-muted">
+            {active ? `${resolveAgent(active.expertId).name} AI 実行中` : pending ? '準備中' : '実行完了'}
+          </span>
         </p>
         <p className="font-mono text-[9px] text-muted">5 体 · 6 段</p>
-      </div>
+      </summary>
       <ol
         role="list"
         aria-label="エージェントの実行状況"
@@ -360,7 +368,7 @@ export function MultiAgentStrip({ agents }: { agents: ChatAgentProgress[] }) {
           );
         })}
       </ol>
-    </div>
+    </details>
   );
 }
 
