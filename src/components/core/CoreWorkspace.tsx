@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   ArrowRight,
   Bookmark,
   Check,
@@ -942,6 +943,14 @@ export function CoreWorkspace({
               {context.steps.find((step) => step.status === 'active')?.name ?? '要件定義'}
             </p>
           </div>
+          <Link
+            href="/"
+            title="プロジェクト一覧へ戻る"
+            className="inline-flex items-center gap-1 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+          >
+            <ArrowLeft size={12} aria-hidden="true" />
+            開発室から抜ける
+          </Link>
           <button
             type="button"
             onClick={() => void createNewConversation()}
@@ -1423,24 +1432,6 @@ export function CoreWorkspace({
               {notice}
             </p>
           ) : null}
-
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[9px] text-muted">すぐ使える:</span>
-            {EXAMPLES.map((example) => (
-              <button
-                key={example.label}
-                type="button"
-                disabled={chat.isStreaming}
-                onClick={() => sendMessage(example.prompt)}
-                className="rounded-chip border border-line bg-surface px-2 py-1 text-[10px] font-medium text-ink-2 hover:border-blue hover:text-blue-ink disabled:cursor-not-allowed disabled:text-faint"
-              >
-                {example.label}
-              </button>
-            ))}
-            <span className="ml-auto text-[9px] text-muted">
-              {expertLabel(expertKey)} · ⌘↵
-            </span>
-          </div>
 
           <form
             onSubmit={(event) => {
