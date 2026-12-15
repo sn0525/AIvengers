@@ -946,7 +946,7 @@ export function CoreWorkspace({
           <Link
             href="/"
             title="プロジェクト一覧へ戻る"
-            className="inline-flex items-center gap-1 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+            className="inline-flex items-center gap-1 rounded-button border border-amber/30 bg-amber-soft px-2.5 py-1.5 text-[10px] font-semibold text-amber hover:border-amber/50 hover:bg-amber/10"
           >
             <ArrowLeft size={12} aria-hidden="true" />
             開発室から抜ける
