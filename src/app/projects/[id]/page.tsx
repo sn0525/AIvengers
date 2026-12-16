@@ -17,6 +17,9 @@ import type {
   WorkspaceConversationExpert,
   WorkspaceConversationMode,
 } from '@/lib/workspace/chat-types';
+import { listDevelopmentThemes } from '@/lib/workspace/themes';
+import { listArtifacts } from '@/lib/workspace/artifacts-repository';
+import { listTickets } from '@/lib/workspace/tickets-repository';
 
 function EmptyProject() {
   return (
@@ -145,7 +148,17 @@ export default async function ProjectWorkspacePage({
     conversations.unshift(conversation);
   }
 
-  const initialMessages = await listMessages(conversation.id);
+  const [initialMessages, themes, artifacts, tickets] = await Promise.all([
+    listMessages(conversation.id),
+    listDevelopmentThemes(context.project.id),
+    listArtifacts(context.project.id),
+    listTickets(context.project.id),
+  ]);
+  const savedCounts = {
+    notes: artifacts.filter((artifact) => artifact.kind === 'note').length,
+    decisions: context.decisions.length,
+    tasks: tickets.length,
+  };
   return (
     <CoreWorkspace
       key={conversation.id}
@@ -157,6 +170,8 @@ export default async function ProjectWorkspacePage({
       mode={mode}
       referenceKeys={referenceKeys}
       initialMessages={initialMessages}
+      themes={themes}
+      savedCounts={savedCounts}
     />
   );
 }

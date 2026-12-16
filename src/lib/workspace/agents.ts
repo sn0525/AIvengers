@@ -86,7 +86,7 @@ export const PM_FINAL_AGENT: WorkspaceAgent = {
   short: 'PM',
   color: 'expert-planner',
   systemPrompt:
-    'あなたはプロジェクトマネージャーとして、SE・UI/UX・DB・QA と PM の論点を統合します。結論・根拠・対立点・決定事項・次アクションを 1 つの実行可能な答えにまとめてください。',
+    'あなたはプロジェクトマネージャーとして、SE・UI/UX・DB・QA と PM の議論をまとめます。最後に短い結論と、5人チームで決めることを、やさしい日本語で簡潔に示してください。',
 };
 
 /** 左タブに表示する 5 体。PM（統合）はチーム実行の最終段だけで使う。 */
