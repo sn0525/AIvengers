@@ -1765,7 +1765,14 @@ export function CoreWorkspace({
                 disabled={chat.isStreaming}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                  const composing =
+                    event.nativeEvent.isComposing ||
+                    event.nativeEvent.keyCode === 229;
+                  if (
+                    event.key === 'Enter' &&
+                    !event.shiftKey &&
+                    !composing
+                  ) {
                     event.preventDefault();
                     sendMessage(input);
                   }
@@ -1780,6 +1787,9 @@ export function CoreWorkspace({
               <div className="mt-1 flex items-center gap-2">
                 <span className="font-mono text-[9px] text-muted">
                   {input.length} / 4000
+                </span>
+                <span className="hidden text-[8px] text-muted sm:inline">
+                  Enterで送信 / Shift+Enterで改行
                 </span>
                 {chat.isStreaming ? (
                   <button
