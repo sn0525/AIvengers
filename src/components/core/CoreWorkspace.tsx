@@ -648,6 +648,7 @@ export function CoreWorkspace({
   initialMessages,
   themes,
   savedCounts,
+  speedTurnCount,
 }: {
   projects: WorkspaceContextProject[];
   context: WorkspaceContext;
@@ -659,6 +660,7 @@ export function CoreWorkspace({
   initialMessages: WorkspaceChatMessage[];
   themes: DevelopmentTheme[];
   savedCounts: { notes: number; decisions: number; tasks: number };
+  speedTurnCount: number;
 }) {
   const [messages, setMessages] = useState<CoreMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
@@ -676,6 +678,7 @@ export function CoreWorkspace({
   const [themeError, setThemeError] = useState<string | null>(null);
   const [themeList, setThemeList] = useState<DevelopmentTheme[]>(themes);
   const [proposalUpdating, setProposalUpdating] = useState(false);
+  const [speedTurns, setSpeedTurns] = useState(speedTurnCount);
   const [selectedDecisionOption, setSelectedDecisionOption] = useState<string | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -762,6 +765,7 @@ export function CoreWorkspace({
     expertId: expertKey === 'team' ? 'se' : expertKey,
     mode: expertKey === 'team' ? 'multi' : 'single',
     useRag: mode === 'project',
+    speedMode: mode === 'speed',
     referenceExpertKeys: referenceKeys,
     onFinish: handleFinish,
   });
@@ -1018,6 +1022,9 @@ export function CoreWorkspace({
     setNotice(null);
     setLastSent(value);
     setInput('');
+    if (speedMode) {
+      setSpeedTurns((previous) => Math.min(previous + 1, 5));
+    }
     setMessages((previous) => [
       ...previous,
       {
@@ -1094,8 +1101,10 @@ export function CoreWorkspace({
       }
     : null;
   const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
+  const speedMode = mode === 'speed';
+  const speedLimitReached = speedMode && speedTurns >= 5;
   const nextExpert = !isTeam ? NEXT_EXPERT[expertKey] : undefined;
-  const canSend = Boolean(input.trim()) && !chat.isStreaming;
+  const canSend = Boolean(input.trim()) && !chat.isStreaming && !speedLimitReached;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
   const pmProceedCard = isTeam && hasTeamAnswer ? (
     <section className="rounded-card border border-blue/30 bg-blue-soft p-3">
@@ -1315,6 +1324,18 @@ export function CoreWorkspace({
             >
               自由に発想
             </Link>
+            <Link
+              href={workspaceHref(context.project.id, expertKey, 'speed', referenceKeys, conversation.id)}
+              aria-current={mode === 'speed' ? 'page' : undefined}
+              className={cn(
+                'rounded-button px-2 py-1 text-[10px] font-medium',
+                mode === 'speed'
+                  ? 'bg-surface text-violet shadow-card'
+                  : 'text-muted',
+              )}
+            >
+              スピード開発
+            </Link>
           </div>
           <Link
             href={notesHref}
@@ -1510,7 +1531,11 @@ export function CoreWorkspace({
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-muted">参照モード</dt>
                 <dd className="font-medium text-ink-2">
-                  {mode === 'project' ? '資料参照' : '自由'}
+                  {mode === 'project'
+                    ? '資料参照'
+                    : mode === 'speed'
+                      ? 'スピード開発'
+                      : '自由'}
                 </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -1742,7 +1767,7 @@ export function CoreWorkspace({
                     {opening.nextDecision}
                   </div>
                 ) : null}
-                {currentTheme?.readyForNext && nextExpert && !chat.isStreaming ? (
+                {(currentTheme?.readyForNext || speedLimitReached) && nextExpert && !chat.isStreaming ? (
                   <button
                     type="button"
                     onClick={() =>
@@ -1779,6 +1804,24 @@ export function CoreWorkspace({
             </section>
           ) : null}
 
+          {speedMode ? (
+            <div className="mb-2 flex flex-wrap items-center gap-2 text-[10px]">
+              <span className="font-semibold text-violet">スピード開発</span>
+              <span className="font-mono text-muted">
+                やりとり {Math.min(speedTurns, 5)} / 5
+              </span>
+              {speedLimitReached ? (
+                <span className="text-rose">
+                  上限です。次のAIへ進んでください。
+                </span>
+              ) : (
+                <span className="text-muted">
+                  AIが仮決定して進めます
+                </span>
+              )}
+            </div>
+          ) : null}
+
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -1794,7 +1837,7 @@ export function CoreWorkspace({
                 rows={2}
                 value={input}
                 maxLength={4000}
-                disabled={chat.isStreaming}
+                disabled={chat.isStreaming || speedLimitReached}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -1803,9 +1846,13 @@ export function CoreWorkspace({
                   }
                 }}
                 placeholder={
-                  isTeam
-                    ? '仕様について、5 体の専門 AI に相談する'
-                    : `${currentExpert?.name ?? ''} AI に質問する`
+                  speedLimitReached
+                    ? 'スピード開発のやりとりは5回で終了しました。次のAIへ進んでください。'
+                    : isTeam
+                      ? '仕様について、5 体の専門 AI に相談する'
+                      : speedMode
+                        ? 'スピード開発: AIが仮決定して進めます'
+                        : `${currentExpert?.name ?? ''} AI に質問する`
                 }
                 className="block w-full resize-none bg-transparent px-1 py-0.5 text-[13px] leading-[1.9] text-ink placeholder:text-faint disabled:cursor-not-allowed disabled:text-faint"
               />

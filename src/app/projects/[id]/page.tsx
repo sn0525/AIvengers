@@ -4,6 +4,7 @@ import { Users } from 'lucide-react';
 import { CoreWorkspace } from '@/components/core/CoreWorkspace';
 import { SkipLink } from '@/components/workspace/SkipLink';
 import {
+  countSpeedUserMessages,
   createConversation,
   getConversationForExpert,
   listConversations,
@@ -127,7 +128,11 @@ export default async function ProjectWorkspacePage({
   if (!selectedProject) return <EmptyProject />;
   const expertKey = parseExpertKey(query.expert);
   const mode: WorkspaceConversationMode =
-    query.mode === 'project' ? 'project' : 'free';
+    query.mode === 'project'
+      ? 'project'
+      : query.mode === 'speed'
+        ? 'speed'
+        : 'free';
   const referenceKeys = parseReferenceKeys(query.ref, expertKey);
   const context = await getWorkspaceContext(selectedProject.id);
   if (!context) return <EmptyProject />;
@@ -148,12 +153,14 @@ export default async function ProjectWorkspacePage({
     conversations.unshift(conversation);
   }
 
-  const [initialMessages, themes, artifacts, tickets] = await Promise.all([
-    listMessages(conversation.id),
-    listDevelopmentThemes(context.project.id),
-    listArtifacts(context.project.id),
-    listTickets(context.project.id),
-  ]);
+  const [initialMessages, themes, artifacts, tickets, speedTurnCount] =
+    await Promise.all([
+      listMessages(conversation.id),
+      listDevelopmentThemes(context.project.id),
+      listArtifacts(context.project.id),
+      listTickets(context.project.id),
+      countSpeedUserMessages(context.project.id, expertKey),
+    ]);
   const savedCounts = {
     notes: artifacts.filter((artifact) => artifact.kind === 'note').length,
     decisions: context.decisions.length,
@@ -161,7 +168,7 @@ export default async function ProjectWorkspacePage({
   };
   return (
     <CoreWorkspace
-      key={conversation.id}
+      key={`${conversation.id}:${mode}`}
       projects={projects}
       context={context}
       conversation={conversation}
@@ -172,6 +179,7 @@ export default async function ProjectWorkspacePage({
       initialMessages={initialMessages}
       themes={themes}
       savedCounts={savedCounts}
+      speedTurnCount={speedTurnCount}
     />
   );
 }
