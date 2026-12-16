@@ -63,10 +63,10 @@ try {
 
   // マイグレーション（0012 以降）。将来の追加で壊れないよう下限で確認する。
   const migrations = await one("SELECT count(*)::int AS n FROM schema_migrations");
-  if (migrations.n < 18) {
-    throw new Error(`migrations: expected >= 18, got ${migrations.n}`);
+  if (migrations.n < 24) {
+    throw new Error(`migrations: expected >= 24, got ${migrations.n}`);
   }
-  console.log(`OK migrations: ${migrations.n} (>= 18)`);
+  console.log(`OK migrations: ${migrations.n} (>= 24)`);
 
   const migration12 = await one(
     "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
@@ -109,6 +109,42 @@ try {
     ["0018_app_settings.sql"],
   );
   expect("0018 app settings", migration18.n, 1);
+
+  const migration19 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0019_development_themes.sql"],
+  );
+  expect("0019 development themes", migration19.n, 1);
+
+  const migration20 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0020_theme_openings.sql"],
+  );
+  expect("0020 theme openings", migration20.n, 1);
+
+  const migration21 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0021_decision_options.sql"],
+  );
+  expect("0021 decision options", migration21.n, 1);
+
+  const migration22 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0022_theme_steps.sql"],
+  );
+  expect("0022 theme steps", migration22.n, 1);
+
+  const migration23 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0023_next_decision.sql"],
+  );
+  expect("0023 next decision", migration23.n, 1);
+
+  const migration24 = await one(
+    "SELECT count(*)::int AS n FROM schema_migrations WHERE filename = $1",
+    ["0024_theme_ready_next.sql"],
+  );
+  expect("0024 theme ready next", migration24.n, 1);
 
   // seed の主要データ
   const user = await one(

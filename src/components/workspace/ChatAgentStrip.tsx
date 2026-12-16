@@ -291,15 +291,23 @@ export function SingleAgentStrip({
 
 export function MultiAgentStrip({ agents }: { agents: ChatAgentProgress[] }) {
   const byId = new Map(agents.map((agent) => [agent.expertId, agent]));
+  const active = agents.find((agent) => agent.status === 'running');
+  const pending = agents.some((agent) => agent.status === 'waiting');
 
   return (
-    <div className="rounded-panel border border-line bg-surface-2 p-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-1">
+    <details
+      className="rounded-panel border border-line bg-surface-2 p-2.5"
+      open={active || pending ? true : undefined}
+    >
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-1 [&::-webkit-details-marker]:hidden">
         <p className="text-[10px] font-medium text-ink-2">
           エージェント実行
+          <span className="ml-1 font-normal text-muted">
+            {active ? `${resolveAgent(active.expertId).name} AI 実行中` : pending ? '準備中' : '実行完了'}
+          </span>
         </p>
         <p className="font-mono text-[9px] text-muted">5 体 · 6 段</p>
-      </div>
+      </summary>
       <ol
         role="list"
         aria-label="エージェントの実行状況"
@@ -360,7 +368,7 @@ export function MultiAgentStrip({ agents }: { agents: ChatAgentProgress[] }) {
           );
         })}
       </ol>
-    </div>
+    </details>
   );
 }
 
@@ -371,11 +379,14 @@ export function DiscussionLog({ agents }: { agents: ChatAgentProgress[] }) {
   );
 
   return (
-    <details className="mt-3 rounded-panel border border-line bg-surface-2 px-3 py-2">
-      <summary className="cursor-pointer text-[10px] font-medium text-muted">
-        議論ログ（PM・SE・UI/UX・DB・QA）
+    <details
+      open
+      className="mt-3 rounded-panel border border-line bg-surface-2 px-3 py-2"
+    >
+      <summary className="cursor-pointer text-[11px] font-semibold text-ink-2">
+        5体チームの議論（PM・SE・UI/UX・DB・QA）
       </summary>
-      <div className="mt-2 max-h-80 space-y-3 overflow-y-auto border-t border-line pt-2">
+      <div className="mt-2 space-y-3 border-t border-line pt-2">
         {intermediate.map((agent) => {
           const progress = byId.get(agent.id);
           const status: ChatAgentStatus = progress?.status ?? 'waiting';

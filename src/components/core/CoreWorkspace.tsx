@@ -4,16 +4,22 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
+  ArrowLeft,
   ArrowRight,
   Bookmark,
   Check,
   Loader2,
+  PanelLeft,
+  Pencil,
   Plus,
+  RefreshCw,
   Send,
   Settings,
   Square,
+  Trash2,
   Users,
   History,
+  X,
 } from 'lucide-react';
 import {
   WORKSPACE_AGENTS,
@@ -35,8 +41,11 @@ import type {
 import type { ChatAgentProgress, ChatFinishResult } from '@/hooks/useChatStream';
 import { useChatStream } from '@/hooks/useChatStream';
 import type { WorkspaceCitation } from '@/lib/workspace/rag-types';
+import type { DevelopmentTheme } from '@/lib/workspace/theme-types';
 import { cn } from '@/lib/utils/cn';
 import { SkipLink } from '@/components/workspace/SkipLink';
+import { ConfirmDialog } from '@/components/workspace/ConfirmDialog';
+import { AnswerSaveDialog } from '@/components/workspace/AnswerSaveDialog';
 import {
   DiscussionLog,
   MarkdownContent,
@@ -52,23 +61,6 @@ type CoreMessage = WorkspaceChatMessage & {
   localStatus?: 'streaming' | 'done' | 'stopped' | 'error';
 };
 
-const EXAMPLES = [
-  {
-    label: '抜けを探す',
-    prompt:
-      'この仕様で、実装前に決めるべき設計上の抜けを3つ以上挙げて、理由と決め方を教えてください。',
-  },
-  {
-    label: 'リスクを見る',
-    prompt:
-      'この設計のリスクを、障害・セキュリティ・運用の3観点で挙げて、それぞれの対策を書いてください。',
-  },
-  {
-    label: '設計を比較',
-    prompt:
-      '在庫引当のタイミングを2案以上比較し、採用案と理由を整理してください。',
-  },
-] as const;
 
 const DATE_FORMATTER = new Intl.DateTimeFormat('ja-JP', {
   month: 'numeric',
@@ -114,6 +106,16 @@ function expertLabel(expertKey: WorkspaceConversationExpert): string {
     ? '5 体チーム'
     : `${getWorkspaceAgent(expertKey).name} AI`;
 }
+
+const NEXT_EXPERT: Partial<
+  Record<WorkspaceConversationExpert, WorkspaceConversationExpert>
+> = {
+  pm: 'se',
+  se: 'uiux',
+  uiux: 'db',
+  db: 'qa',
+  qa: 'pm',
+};
 
 function workspaceHref(
   projectId: string,
@@ -239,77 +241,16 @@ function ExpertTabs({
   );
 }
 
-function MobileTabs({
-  projects,
-  projectId,
-  expertKey,
-  mode,
-  referenceKeys,
-}: {
-  projects: WorkspaceContextProject[];
-  projectId: string;
-  expertKey: WorkspaceConversationExpert;
-  mode: WorkspaceConversationMode;
-  referenceKeys: WorkspaceConversationExpert[];
-}) {
-  return (
-    <div className="sticky top-16 z-10 -mx-4 mb-3 space-y-2 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur lg:hidden">
-      <div className="flex gap-1 overflow-x-auto pb-1">
-        {projects.map((project) => (
-          <Link
-            key={project.id}
-            href={workspaceHref(project.id, expertKey, mode, referenceKeys)}
-            aria-current={project.id === projectId ? 'page' : undefined}
-            className={cn(
-              'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
-              project.id === projectId
-                ? 'border-blue bg-blue-soft text-blue-ink'
-                : 'border-line bg-surface text-muted',
-            )}
-          >
-            {project.name}
-          </Link>
-        ))}
-      </div>
-      <div className="flex gap-1 overflow-x-auto pb-1">
-        <Link
-          href={workspaceHref(projectId, 'team', mode, referenceKeys)}
-          className={cn(
-            'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
-            expertKey === 'team'
-              ? 'border-blue bg-blue-soft text-blue-ink'
-              : 'border-line bg-surface text-muted',
-          )}
-        >
-          5 体チーム
-        </Link>
-        {WORKSPACE_EXPERTS.map((agent) => (
-          <Link
-            key={agent.id}
-            href={workspaceHref(projectId, agent.id as WorkspaceConversationExpert, mode, referenceKeys)}
-            className={cn(
-              'shrink-0 rounded-chip border px-2.5 py-1 text-[10px] font-medium',
-              expertKey === agent.id
-                ? 'border-blue bg-blue-soft text-blue-ink'
-                : 'border-line bg-surface text-muted',
-            )}
-          >
-            {agent.name}
-          </Link>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function ReferenceSelector({
   projectId,
+  conversationId,
   expertKey,
   mode,
   referenceKeys,
   disabled,
 }: {
   projectId: string;
+  conversationId: string;
   expertKey: WorkspaceConversationExpert;
   mode: WorkspaceConversationMode;
   referenceKeys: WorkspaceConversationExpert[];
@@ -328,7 +269,7 @@ function ReferenceSelector({
     const next = referenceKeys.includes(key)
       ? referenceKeys.filter((item) => item !== key)
       : [...referenceKeys, key];
-    router.push(workspaceHref(projectId, expertKey, mode, next));
+    router.push(workspaceHref(projectId, expertKey, mode, next, conversationId));
   };
 
   return (
@@ -476,6 +417,8 @@ function AnswerBlock({
   const citations = message.citations ?? [];
   const [activeCitation, setActiveCitation] = useState<number | null>(null);
   const [showReasoning, setShowReasoning] = useState(false);
+  const [decisionOpen, setDecisionOpen] = useState(false);
+  const canPersist = Boolean(message.content.trim()) && isUuid(message.id);
 
   return (
     <article className="rounded-card border border-line bg-surface shadow-card">
@@ -569,6 +512,32 @@ function AnswerBlock({
             )}
             {saving ? '保存中…' : saved ? '保存済み' : '設計メモに保存'}
           </button>
+          <button
+            type="button"
+            onClick={() => setDecisionOpen(true)}
+            disabled={!canPersist}
+            title="この回答から、今後守るルールを決める"
+            className="rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
+          >
+            決定にする
+          </button>
+          {canPersist ? (
+            <Link
+              href={`/artifacts?tab=tasks&messageId=${encodeURIComponent(message.id)}`}
+              title="この回答をやることに分ける"
+              className="rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+            >
+              タスクに分解
+            </Link>
+          ) : (
+            <button
+              type="button"
+              disabled
+              className="rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 disabled:cursor-not-allowed disabled:text-faint"
+            >
+              タスクに分解
+            </button>
+          )}
           {saved ? (
             <Link
               href={`/notes?project=${encodeURIComponent(projectId)}`}
@@ -583,6 +552,15 @@ function AnswerBlock({
           )}
         </div>
       </div>
+      {decisionOpen && canPersist ? (
+        <AnswerSaveDialog
+          mode="decision"
+          sourceMessageId={message.id}
+          content={message.content}
+          expertLabel={agent.name}
+          onClose={() => setDecisionOpen(false)}
+        />
+      ) : null}
     </article>
   );
 }
@@ -627,7 +605,10 @@ function LiveAnswer({
       </div>
       <div className="px-4 py-4">
         {isTeam ? (
-          <MultiAgentStrip agents={agents} />
+          <>
+            <MultiAgentStrip agents={agents} />
+            {agents.length > 0 ? <DiscussionLog agents={agents} /> : null}
+          </>
         ) : (
           <SingleAgentStrip
             agentId={expertKey}
@@ -665,6 +646,8 @@ export function CoreWorkspace({
   mode,
   referenceKeys,
   initialMessages,
+  themes,
+  savedCounts,
 }: {
   projects: WorkspaceContextProject[];
   context: WorkspaceContext;
@@ -674,11 +657,27 @@ export function CoreWorkspace({
   mode: WorkspaceConversationMode;
   referenceKeys: WorkspaceConversationExpert[];
   initialMessages: WorkspaceChatMessage[];
+  themes: DevelopmentTheme[];
+  savedCounts: { notes: number; decisions: number; tasks: number };
 }) {
   const [messages, setMessages] = useState<CoreMessage[]>(() =>
     initialMessages.map((message) => ({ ...message })),
   );
   const [creating, setCreating] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [desktopSidebarOpen, setDesktopSidebarOpen] = useState(true);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameTitle, setRenameTitle] = useState('');
+  const [renaming, setRenaming] = useState(false);
+  const [deletingConversation, setDeletingConversation] =
+    useState<WorkspaceConversation | null>(null);
+  const [deletingBusy, setDeletingBusy] = useState(false);
+  const [themeBusy, setThemeBusy] = useState(false);
+  const [themeError, setThemeError] = useState<string | null>(null);
+  const [themeList, setThemeList] = useState<DevelopmentTheme[]>(themes);
+  const [proposalUpdating, setProposalUpdating] = useState(false);
+  const [selectedDecisionOption, setSelectedDecisionOption] = useState<string | null>(null);
+  const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [input, setInput] = useState('');
   const [lastSent, setLastSent] = useState<string | null>(null);
@@ -687,6 +686,39 @@ export function CoreWorkspace({
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const themeSyncRef = useRef<string | null>(null);
+  const proposalSyncRef = useRef(false);
+
+  const syncProposal = useCallback(async () => {
+    if (expertKey === 'team' || proposalSyncRef.current) return;
+    proposalSyncRef.current = true;
+    setProposalUpdating(true);
+    try {
+      const response = await fetch('/api/workspace/themes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: context.project.id,
+          conversationId: conversation.id,
+          expertKey,
+        }),
+      });
+      if (!response.ok) return;
+      const payload: unknown = await response.json();
+      const next =
+        typeof payload === 'object' && payload !== null
+          ? (payload as { themes?: unknown }).themes
+          : null;
+      if (Array.isArray(next)) {
+        setThemeList(next as DevelopmentTheme[]);
+      }
+    } catch {
+      // The previous proposal remains until the next successful update.
+    } finally {
+      proposalSyncRef.current = false;
+      setProposalUpdating(false);
+    }
+  }, [context.project.id, conversation.id, expertKey]);
 
   const handleFinish = useCallback(
     (result: ChatFinishResult) => {
@@ -717,8 +749,11 @@ export function CoreWorkspace({
           localStatus: result.status,
         },
       ]);
+      if (result.content.trim()) {
+        void syncProposal();
+      }
     },
-    [conversation.id],
+    [conversation.id, syncProposal],
   );
 
   const chat = useChatStream({
@@ -731,9 +766,106 @@ export function CoreWorkspace({
     onFinish: handleFinish,
   });
 
+  const activeStepName =
+    context.steps.find((step) => step.status === 'active')?.name ?? null;
+
+  useEffect(() => {
+    if (!activeStepName) return;
+    if (themeList.length === 0) return;
+    if (chat.isStreaming || themeBusy) return;
+    if (
+      themeList.every(
+        (item) => item.stepName === activeStepName && item.nextDecision,
+      )
+    ) {
+      return;
+    }
+    const key = `${context.project.id}:${activeStepName}`;
+    if (themeSyncRef.current === key) return;
+    themeSyncRef.current = key;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const response = await fetch('/api/workspace/themes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectId: context.project.id }),
+        });
+        if (!response.ok) return;
+        const payload: unknown = await response.json();
+        if (cancelled) return;
+        const next =
+          typeof payload === 'object' && payload !== null
+            ? (payload as { themes?: unknown }).themes
+            : null;
+        if (Array.isArray(next)) {
+          setThemeList(next as DevelopmentTheme[]);
+        }
+      } catch {
+        // Manual section and the next page load will retry.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeStepName, chat.isStreaming, context.project.id, themeBusy, themeList]);
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
   }, [messages, chat.content, chat.agents]);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileNavOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const root = document.getElementById('mobile-ai-drawer');
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => element.offsetParent !== null);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKeyDown);
+    mobileCloseRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [mobileNavOpen]);
+
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 1024px)');
+    const onChange = () => {
+      if (query.matches) setMobileNavOpen(false);
+    };
+    query.addEventListener('change', onChange);
+    return () => query.removeEventListener('change', onChange);
+  }, []);
+
+  const toggleSidebar = () => {
+    if (window.matchMedia('(min-width: 1024px)').matches) {
+      setDesktopSidebarOpen((open) => !open);
+      return;
+    }
+    setMobileNavOpen((open) => !open);
+  };
 
   const createNewConversation = async () => {
     if (chat.isStreaming || creating) return;
@@ -774,6 +906,108 @@ export function CoreWorkspace({
       setError('新しい会話を作成できませんでした');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const startRename = (item: WorkspaceConversation) => {
+    setRenamingId(item.id);
+    setRenameTitle(item.title);
+    setError(null);
+  };
+
+  const submitRename = async (id: string) => {
+    const title = renameTitle.trim();
+    if (!title || renaming) return;
+    setRenaming(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/workspace/conversations/${encodeURIComponent(id)}`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId: context.project.id,
+            title,
+          }),
+        },
+      );
+      if (!response.ok) {
+        setError('会話名を変更できませんでした');
+        return;
+      }
+      setRenamingId(null);
+      setNotice('会話名を変更しました');
+      router.refresh();
+    } catch {
+      setError('会話名を変更できませんでした');
+    } finally {
+      setRenaming(false);
+    }
+  };
+
+  const deleteSelectedConversation = async () => {
+    if (!deletingConversation || deletingBusy) return;
+    const target = deletingConversation;
+    setDeletingBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/workspace/conversations/${encodeURIComponent(target.id)}?projectId=${encodeURIComponent(context.project.id)}`,
+        { method: 'DELETE' },
+      );
+      if (!response.ok) {
+        setError('会話を削除できませんでした');
+        return;
+      }
+      setDeletingConversation(null);
+      setNotice('会話を削除しました');
+      if (target.id === conversation.id) {
+        router.push(
+          workspaceHref(context.project.id, expertKey, mode, referenceKeys),
+        );
+      } else {
+        router.refresh();
+      }
+    } catch {
+      setError('会話を削除できませんでした');
+    } finally {
+      setDeletingBusy(false);
+    }
+  };
+
+  const continueWithPm = async () => {
+    if (themeBusy || chat.isStreaming) return;
+    setThemeBusy(true);
+    setThemeError(null);
+    try {
+      const response = await fetch('/api/workspace/themes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          projectId: context.project.id,
+          conversationId: conversation.id,
+        }),
+      });
+      const payload: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          typeof payload === 'object' &&
+          payload !== null &&
+          typeof (payload as { error?: { message?: unknown } }).error?.message ===
+            'string'
+            ? (payload as { error: { message: string } }).error.message
+            : '開発テーマを整理できませんでした';
+        setThemeError(message);
+        return;
+      }
+      router.push(
+        workspaceHref(context.project.id, 'pm', mode, referenceKeys),
+      );
+    } catch {
+      setThemeError('開発テーマを整理できませんでした');
+    } finally {
+      setThemeBusy(false);
     }
   };
 
@@ -832,6 +1066,7 @@ export function CoreWorkspace({
       }
       setSaved((previous) => ({ ...previous, [message.id]: true }));
       setNotice('設計メモに保存しました。');
+      router.refresh();
     } catch {
       setError('設計メモを保存できませんでした');
     } finally {
@@ -841,8 +1076,55 @@ export function CoreWorkspace({
 
   const isTeam = expertKey === 'team';
   const currentExpert = isTeam ? null : getWorkspaceAgent(expertKey);
+  const themeByExpert = new Map(
+    themeList.map((item) => [item.expertKey, item]),
+  );
+  const currentTheme =
+    !isTeam && currentExpert
+      ? themeByExpert.get(currentExpert.id as DevelopmentTheme['expertKey'])
+      : undefined;
+  const opening = currentTheme
+    ? {
+        greeting:
+          currentTheme.greeting ??
+          `${expertLabel(expertKey)}だよ。まずはこのテーマを一緒に進めよう。`,
+        decision:
+          currentTheme.decision ?? 'このテーマで最初に決めることを整理しよう。',
+        nextDecision: currentTheme.nextDecision ?? null,
+      }
+    : null;
+  const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
+  const nextExpert = !isTeam ? NEXT_EXPERT[expertKey] : undefined;
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
+  const pmProceedCard = isTeam && hasTeamAnswer ? (
+    <section className="rounded-card border border-blue/30 bg-blue-soft p-3">
+      <p className="text-[11px] font-semibold text-blue-ink">
+        5体チームの相談がまとまったら
+      </p>
+      <p className="mt-0.5 text-[10px] leading-[1.7] text-ink-2">
+        各専門AIの開発テーマを整理して、PM AIとの開発に進みます。
+      </p>
+      <button
+        type="button"
+        onClick={() => void continueWithPm()}
+        disabled={themeBusy || chat.isStreaming}
+        className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-button bg-blue px-3 py-2 text-[11px] font-semibold text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {themeBusy ? (
+          <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <ArrowRight size={13} aria-hidden="true" />
+        )}
+        {themeBusy ? 'テーマを整理中…' : 'PM AIとの開発に進む'}
+      </button>
+      {themeError ? (
+        <p role="alert" className="mt-2 rounded-panel bg-rose-soft px-3 py-2 text-[10px] text-rose">
+          {themeError}
+        </p>
+      ) : null}
+    </section>
+  ) : null;
 
   return (
     <div className="flex min-h-dvh flex-col bg-paper text-ink">
@@ -857,14 +1139,25 @@ export function CoreWorkspace({
           </Link>
           <span className="text-faint">/</span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12px] font-semibold text-ink">
-              設計レビュー
+            <p
+              className="truncate text-[13px] font-semibold text-ink"
+              title={context.project.name}
+            >
+              {context.project.name}
             </p>
             <p className="truncate text-[10px] text-muted">
               {expertLabel(expertKey)} ・{' '}
               {context.steps.find((step) => step.status === 'active')?.name ?? '要件定義'}
             </p>
           </div>
+          <Link
+            href="/"
+            title="プロジェクト一覧へ戻る"
+            className="inline-flex items-center gap-1 rounded-button border border-amber/30 bg-amber-soft px-2.5 py-1.5 text-[10px] font-semibold text-amber hover:border-amber/50 hover:bg-amber/10"
+          >
+            <ArrowLeft size={12} aria-hidden="true" />
+            開発室から抜ける
+          </Link>
           <button
             type="button"
             onClick={() => void createNewConversation()}
@@ -887,42 +1180,119 @@ export function CoreWorkspace({
               <p className="px-2 py-1 text-[9px] text-muted">
                 {expertLabel(expertKey)} の会話
               </p>
-              <ul className="max-h-64 space-y-0.5 overflow-y-auto">
+              <ul className="max-h-72 space-y-0.5 overflow-y-auto">
                 {conversations.map((item) => (
                   <li key={item.id}>
-                    <Link
-                      href={workspaceHref(
-                        context.project.id,
-                        expertKey,
-                        mode,
-                        referenceKeys,
-                        item.id,
-                      )}
-                      aria-current={item.id === conversation.id ? 'page' : undefined}
-                      className={cn(
-                        'block rounded px-2 py-1.5 text-[10px]',
-                        item.id === conversation.id
-                          ? 'bg-blue-soft text-blue-ink'
-                          : 'text-ink-2 hover:bg-surface-2',
-                      )}
-                    >
-                      <span className="block truncate">
-                        {item.title === '新しい会話'
-                          ? '新しい会話'
-                          : item.title}
-                      </span>
-                      <span className="mt-0.5 block text-[8px] text-muted">
-                        {DATE_FORMATTER.format(new Date(item.updatedAt))}
-                      </span>
-                    </Link>
+                    {renamingId === item.id ? (
+                      <form
+                        onSubmit={(event) => {
+                          event.preventDefault();
+                          void submitRename(item.id);
+                        }}
+                        className="flex items-center gap-1 rounded px-1 py-1"
+                      >
+                        <input
+                          value={renameTitle}
+                          onChange={(event) => setRenameTitle(event.target.value)}
+                          maxLength={80}
+                          autoFocus
+                          aria-label="会話名"
+                          className="min-w-0 flex-1 rounded-button border border-blue bg-surface px-2 py-1 text-[10px] text-ink outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={renaming || !renameTitle.trim()}
+                          aria-label="会話名を保存"
+                          className="inline-flex size-6 items-center justify-center rounded text-blue-ink hover:bg-blue-soft disabled:text-faint"
+                        >
+                          <Check size={12} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setRenamingId(null)}
+                          aria-label="名前変更をキャンセル"
+                          className="inline-flex size-6 items-center justify-center rounded text-muted hover:bg-surface-2"
+                        >
+                          <X size={12} aria-hidden="true" />
+                        </button>
+                      </form>
+                    ) : (
+                      <div
+                        className={cn(
+                          'flex items-start gap-0.5 rounded',
+                          item.id === conversation.id
+                            ? 'bg-blue-soft'
+                            : 'hover:bg-surface-2',
+                        )}
+                      >
+                        <Link
+                          href={workspaceHref(
+                            context.project.id,
+                            expertKey,
+                            mode,
+                            referenceKeys,
+                            item.id,
+                          )}
+                          aria-current={
+                            item.id === conversation.id ? 'page' : undefined
+                          }
+                          className="min-w-0 flex-1 rounded px-2 py-1.5 text-[10px]"
+                        >
+                          <span
+                            className={cn(
+                              'block truncate',
+                              item.id === conversation.id
+                                ? 'text-blue-ink'
+                                : 'text-ink-2',
+                            )}
+                          >
+                            {item.title}
+                          </span>
+                          <span className="mt-0.5 block text-[8px] text-muted">
+                            {DATE_FORMATTER.format(new Date(item.updatedAt))}
+                          </span>
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => startRename(item)}
+                          disabled={chat.isStreaming}
+                          aria-label={`${item.title} の名前を変更`}
+                          title="名前を変更"
+                          className="mt-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:bg-surface-2 hover:text-ink-2 disabled:opacity-40"
+                        >
+                          <Pencil size={11} aria-hidden="true" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingConversation(item)}
+                          disabled={chat.isStreaming}
+                          aria-label={`${item.title} を削除`}
+                          title="削除"
+                          className="mt-1 inline-flex size-6 shrink-0 items-center justify-center rounded text-muted hover:bg-rose-soft hover:text-rose disabled:opacity-40"
+                        >
+                          <Trash2 size={11} aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>
             </div>
           </details>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            disabled={chat.isStreaming}
+            title="他のPCの更新を反映"
+            aria-label="最新の状態に更新"
+            className="inline-flex items-center gap-1 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2 disabled:cursor-not-allowed disabled:text-faint"
+          >
+            <RefreshCw size={12} aria-hidden="true" />
+            更新
+          </button>
           <div className="flex items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5">
             <Link
-              href={workspaceHref(context.project.id, expertKey, 'project', referenceKeys)}
+              href={workspaceHref(context.project.id, expertKey, 'project', referenceKeys, conversation.id)}
               aria-current={mode === 'project' ? 'page' : undefined}
               className={cn(
                 'rounded-button px-2 py-1 text-[10px] font-medium',
@@ -934,7 +1304,7 @@ export function CoreWorkspace({
               資料に基づく
             </Link>
             <Link
-              href={workspaceHref(context.project.id, expertKey, 'free', referenceKeys)}
+              href={workspaceHref(context.project.id, expertKey, 'free', referenceKeys, conversation.id)}
               aria-current={mode === 'free' ? 'page' : undefined}
               className={cn(
                 'rounded-button px-2 py-1 text-[10px] font-medium',
@@ -965,30 +1335,75 @@ export function CoreWorkspace({
       </header>
 
       <div className="mx-auto flex w-full max-w-7xl flex-1 gap-5 px-4 py-4 sm:px-6">
-        <aside className="hidden w-48 shrink-0 self-start lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
-          <ProjectTabs
+        {desktopSidebarOpen ? (
+          <aside className="hidden w-48 shrink-0 self-start lg:sticky lg:top-[72px] lg:block lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto">
+            <ProjectTabs
             projects={projects}
             projectId={context.project.id}
             expertKey={expertKey}
             mode={mode}
             referenceKeys={referenceKeys}
           />
-          <ExpertTabs
-            projectId={context.project.id}
-            expertKey={expertKey}
-            mode={mode}
-            referenceKeys={referenceKeys}
-          />
-        </aside>
+            <ExpertTabs
+              projectId={context.project.id}
+              expertKey={expertKey}
+              mode={mode}
+              referenceKeys={referenceKeys}
+            />
+          </aside>
+        ) : null}
 
         <div className="min-w-0 flex-1">
-          <MobileTabs
-            projects={projects}
-            projectId={context.project.id}
-            expertKey={expertKey}
-            mode={mode}
-            referenceKeys={referenceKeys}
-          />
+          <div className="sticky top-16 z-10 -mx-4 mb-3 border-b border-line bg-paper/95 px-4 py-2 backdrop-blur">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleSidebar}
+                aria-expanded={mobileNavOpen}
+                aria-controls="mobile-ai-drawer"
+                className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[11px] font-semibold text-ink-2 shadow-card hover:bg-surface-2"
+              >
+                <PanelLeft size={14} aria-hidden="true" />
+                <span className="lg:hidden">AIを切り替え</span>
+                <span className="hidden lg:inline">
+                  {desktopSidebarOpen ? '左タブを隠す' : '左タブを表示'}
+                </span>
+              </button>
+
+              {!isTeam ? (
+                <div className="flex min-w-0 flex-1 items-center gap-2 rounded-panel border border-blue/20 bg-surface px-2 py-1.5 shadow-card">
+                  <span
+                    className={cn(
+                      'flex size-7 shrink-0 items-center justify-center rounded-full text-[9px] font-bold text-surface ring-2 ring-blue-soft',
+                      WORKSPACE_AGENT_COLOR_CLASS[currentExpert!.id],
+                    )}
+                    aria-hidden="true"
+                  >
+                    {currentExpert!.short}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold tracking-[0.08em] text-muted">
+                      {expertLabel(expertKey)} の開発テーマ
+                    </p>
+                    <p
+                      title={currentTheme?.theme ?? undefined}
+                      className={cn(
+                        'break-words text-[14px] leading-[1.6]',
+                        currentTheme?.theme ? 'font-semibold text-ink' : 'text-muted',
+                      )}
+                    >
+                      {currentTheme?.theme ??
+                        'まだテーマがありません。5体チームで相談して「PM AIとの開発に進む」を押してください。'}
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <span className="truncate text-[10px] text-muted">
+                  現在: {expertLabel(expertKey)}
+                </span>
+              )}
+            </div>
+          </div>
 
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <span
@@ -1012,18 +1427,9 @@ export function CoreWorkspace({
                   : 'この専門 AI との会話だけを表示しています'}
               </p>
             </div>
-            <span
-              className={cn(
-                'ml-auto inline-flex items-center gap-1 rounded-chip px-2 py-0.5 text-[9px] font-medium',
-                mode === 'project'
-                  ? 'bg-teal-soft text-teal'
-                  : 'bg-amber-soft text-amber',
-              )}
-            >
-              {mode === 'project' ? '資料参照' : '資料なし・自由'}
-            </span>
             <ReferenceSelector
               projectId={context.project.id}
+              conversationId={conversation.id}
               expertKey={expertKey}
               mode={mode}
               referenceKeys={referenceKeys}
@@ -1079,11 +1485,15 @@ export function CoreWorkspace({
               />
             ) : null}
 
+            {pmProceedCard ? (
+              <div className="xl:hidden">{pmProceedCard}</div>
+            ) : null}
+
             <div ref={endRef} />
           </main>
         </div>
 
-        <aside className="hidden w-64 shrink-0 self-start xl:sticky xl:top-[72px] xl:block xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto">
+        <aside className="hidden w-64 shrink-0 self-start xl:sticky xl:top-[72px] xl:block">
           <section className="rounded-card border border-line bg-surface p-4">
             <h2 className="text-[10px] font-bold text-ink">現在の進行ステータス</h2>
             <dl className="mt-3 space-y-2.5 text-[10px]">
@@ -1108,68 +1518,140 @@ export function CoreWorkspace({
                 <dd className="font-medium text-ink-2">{context.documents.length} 件</dd>
               </div>
             </dl>
+            <p className="mt-3 border-t border-line pt-2 text-[8px] leading-[1.7] text-muted">
+              工程が変わると、AIの提案と次に決めることを自動で作り直します。
+            </p>
           </section>
 
-          <section className="mt-3 rounded-card border border-line bg-surface p-4">
-            <h2 className="text-[10px] font-bold text-ink">次の一手</h2>
-            <div className="mt-2 space-y-1">
-              {EXAMPLES.map((example) => (
-                <button
-                  key={example.label}
-                  type="button"
-                  onClick={() => {
-                    setInput(example.prompt);
-                    requestAnimationFrame(() =>
-                      document.getElementById('core-question')?.focus(),
-                    );
-                  }}
-                  className="flex w-full items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-left text-[10px] font-medium text-ink-2 hover:border-blue/50"
-                >
-                  {example.label}
-                  <span className="text-blue-ink">→</span>
-                </button>
-              ))}
-            </div>
-          </section>
 
           <section className="mt-3 rounded-card border border-line bg-surface p-4">
             <div className="flex items-center justify-between">
-              <h2 className="text-[10px] font-bold text-ink">成果物</h2>
+              <h2 className="text-[10px] font-bold text-ink">保存した内容</h2>
               <Link href="/artifacts" className="text-[9px] font-medium text-blue-ink hover:underline">
                 一覧表示
               </Link>
             </div>
-            <ul className="mt-2 space-y-1.5 text-[10px]">
+            <p className="mt-1 text-[9px] leading-[1.6] text-muted">
+              会話から保存した設計メモ・決定事項・タスクです。
+            </p>
+            <ul className="mt-2 space-y-1 text-[10px]">
               <li>
                 <Link
                   href={notesHref}
-                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                  className="flex items-center justify-between gap-2 rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
                 >
-                  設計メモ
-                  <span className="text-[9px] text-muted">開く →</span>
+                  <span className="min-w-0">
+                    <span className="block font-medium">設計メモ</span>
+                    <span className="mt-0.5 block text-[8px] text-muted">回答を残すメモ</span>
+                  </span>
+                  <span className="shrink-0 text-[9px] text-muted">
+                    {savedCounts.notes} 件
+                  </span>
                 </Link>
               </li>
               <li>
                 <Link
                   href="/artifacts?tab=decisions"
-                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                  className="flex items-center justify-between gap-2 rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
                 >
-                  決定事項
-                  <span className="text-[9px] text-muted">{context.decisions.length} 件</span>
+                  <span className="min-w-0">
+                    <span className="block font-medium">決定事項</span>
+                    <span className="mt-0.5 block text-[8px] text-muted">今後守るルール</span>
+                  </span>
+                  <span className="shrink-0 text-[9px] text-muted">
+                    {savedCounts.decisions} 件
+                  </span>
                 </Link>
               </li>
               <li>
                 <Link
                   href="/artifacts?tab=tasks"
-                  className="flex items-center justify-between rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
+                  className="flex items-center justify-between gap-2 rounded-button border border-line bg-surface-2 px-2.5 py-2 text-ink-2 hover:border-blue/50"
                 >
-                  タスク
-                  <span className="text-[9px] text-muted">開く →</span>
+                  <span className="min-w-0">
+                    <span className="block font-medium">タスク</span>
+                    <span className="mt-0.5 block text-[8px] text-muted">やることを分けたもの</span>
+                  </span>
+                  <span className="shrink-0 text-[9px] text-muted">
+                    {savedCounts.tasks} 件
+                  </span>
                 </Link>
               </li>
             </ul>
           </section>
+          {pmProceedCard ? (
+            <div className="mt-3">{pmProceedCard}</div>
+          ) : null}
         </aside>
+      </div>
+
+      <ConfirmDialog
+        open={Boolean(deletingConversation)}
+        title="会話を削除しますか？"
+        description={`「${deletingConversation?.title ?? ''}」のメッセージと実行履歴を削除します。元に戻せません。`}
+        confirmLabel="削除する"
+        busy={deletingBusy}
+        onConfirm={() => void deleteSelectedConversation()}
+        onCancel={() => {
+          if (!deletingBusy) setDeletingConversation(null);
+        }}
+      />
+
+      <div
+        className={cn(
+          'fixed inset-0 z-40 bg-ink/30 backdrop-blur-[1px] transition-opacity duration-300 lg:hidden',
+          mobileNavOpen ? 'opacity-100' : 'pointer-events-none opacity-0',
+        )}
+        aria-hidden="true"
+        onClick={() => setMobileNavOpen(false)}
+      />
+      <div
+        id="mobile-ai-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="プロジェクトとAIの切り替え"
+        aria-hidden={!mobileNavOpen}
+        inert={!mobileNavOpen}
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 flex w-[min(20rem,88vw)] flex-col overflow-y-auto border-r border-line bg-paper p-3 shadow-pop transition-transform duration-300 ease-out lg:hidden',
+          mobileNavOpen
+            ? 'translate-x-0'
+            : 'pointer-events-none -translate-x-full',
+        )}
+      >
+        <div className="flex items-center justify-between px-1 py-1">
+          <div>
+            <p className="text-[9px] font-semibold tracking-[0.12em] text-muted">
+              SWITCH AI
+            </p>
+            <p className="text-[14px] font-bold text-ink">相談相手を切り替え</p>
+          </div>
+          <button
+            ref={mobileCloseRef}
+            type="button"
+            onClick={() => setMobileNavOpen(false)}
+            aria-label="閉じる"
+            className="inline-flex size-8 items-center justify-center rounded-button border border-line bg-surface text-muted hover:bg-surface-2 hover:text-ink-2"
+          >
+            <X size={15} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div onClick={() => setMobileNavOpen(false)}>
+          <ProjectTabs
+            projects={projects}
+            projectId={context.project.id}
+            expertKey={expertKey}
+            mode={mode}
+            referenceKeys={referenceKeys}
+          />
+          <ExpertTabs
+            projectId={context.project.id}
+            expertKey={expertKey}
+            mode={mode}
+            referenceKeys={referenceKeys}
+          />
+        </div>
       </div>
 
       <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
@@ -1197,23 +1679,105 @@ export function CoreWorkspace({
             </p>
           ) : null}
 
-          <div className="mb-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-[9px] text-muted">すぐ使える:</span>
-            {EXAMPLES.map((example) => (
-              <button
-                key={example.label}
-                type="button"
-                disabled={chat.isStreaming}
-                onClick={() => sendMessage(example.prompt)}
-                className="rounded-chip border border-line bg-surface px-2 py-1 text-[10px] font-medium text-ink-2 hover:border-blue hover:text-blue-ink disabled:cursor-not-allowed disabled:text-faint"
+          {!isTeam && opening ? (
+            <section
+              aria-label={`${expertLabel(expertKey)} AI からの提案`}
+              className="mb-2 flex items-start gap-2 rounded-panel border border-blue/20 bg-surface px-2.5 py-2 shadow-card"
+            >
+              <span
+                className={cn(
+                  'flex size-8 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-surface ring-2 ring-blue-soft',
+                  WORKSPACE_AGENT_COLOR_CLASS[currentExpert!.id],
+                )}
+                aria-hidden="true"
               >
-                {example.label}
-              </button>
-            ))}
-            <span className="ml-auto text-[9px] text-muted">
-              {expertLabel(expertKey)} · ⌘↵
-            </span>
-          </div>
+                {currentExpert!.short}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[9px] font-semibold text-muted">
+                  {expertLabel(expertKey)} AI から
+                </p>
+                <p className="text-[11px] leading-[1.6] text-ink">
+                  {opening.greeting}
+                </p>
+                <div className="mt-1 text-[10px] leading-[1.5] text-ink-2">
+                  <span className="font-semibold text-amber">まずは: </span>
+                  {opening.decision}
+                </div>
+                {currentTheme?.decisionOptions.length ? (
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                    <span className="text-[9px] font-semibold text-muted">
+                      案から選ぶ:
+                    </span>
+                    {currentTheme.decisionOptions.map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={selectedDecisionOption === option}
+                        onClick={() => {
+                          setSelectedDecisionOption(option);
+                          setInput(`${option}で進めます。`);
+                          requestAnimationFrame(() =>
+                            document.getElementById('core-question')?.focus(),
+                          );
+                        }}
+                        className={cn(
+                          'rounded-chip border px-2 py-0.5 text-[10px] font-medium',
+                          selectedDecisionOption === option
+                            ? 'border-blue bg-blue-soft text-blue-ink'
+                            : 'border-line bg-surface-2 text-ink-2 hover:border-blue/50',
+                        )}
+                      >
+                        {option}
+                      </button>
+                    ))}
+                    <span className="text-[8px] text-muted">
+                      選ぶと入力欄に入ります
+                    </span>
+                  </div>
+                ) : null}
+                {opening.nextDecision ? (
+                  <div className="mt-1 text-[10px] leading-[1.5] text-ink-2">
+                    <span className="font-semibold text-blue-ink">次は: </span>
+                    {opening.nextDecision}
+                  </div>
+                ) : null}
+                {currentTheme?.readyForNext && nextExpert && !chat.isStreaming ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(
+                        workspaceHref(
+                          context.project.id,
+                          nextExpert,
+                          mode,
+                          referenceKeys,
+                        ),
+                      )
+                    }
+                    className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-button bg-blue px-3 py-1.5 text-[11px] font-semibold text-surface hover:bg-blue-ink"
+                  >
+                    次のAIに進む: {expertLabel(nextExpert)}
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </button>
+                ) : null}
+                {currentTheme &&
+                nextExpert &&
+                !currentTheme.readyForNext &&
+                !proposalUpdating ? (
+                  <p className="mt-1 text-[8px] leading-[1.5] text-muted">
+                    このAIでの決めることがまとまると、次のAIへ進むボタンが表示されます。
+                  </p>
+                ) : null}
+                {proposalUpdating ? (
+                  <p className="mt-1 flex items-center gap-1 text-[8px] text-muted">
+                    <Loader2 size={10} className="animate-spin" aria-hidden="true" />
+                    最新の応答から提案を更新中…
+                  </p>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
 
           <form
             onSubmit={(event) => {
