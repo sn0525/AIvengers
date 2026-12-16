@@ -20,7 +20,6 @@ import {
   listCitationsForMessage,
   listConversationReferences,
   listMessages,
-  countSpeedUserMessagesForConversation,
   updateConversationTitleIfDefault,
   type WorkspaceConversation,
   type WorkspaceRun,
@@ -66,7 +65,6 @@ const requestSchema = z.object({
   expertId: z.enum(WORKSPACE_AGENT_IDS),
   mode: z.enum(['single', 'multi']).default('single'),
   useRag: z.boolean().default(false),
-  speedMode: z.boolean().default(false),
   referenceExpertKeys: z
     .array(
       z.enum([
@@ -278,30 +276,12 @@ export async function POST(request: Request) {
     }
   }
 
-  if (input.speedMode && !input.retry) {
-    try {
-      const speedTurnCount =
-        await countSpeedUserMessagesForConversation(conversation.id);
-      if (speedTurnCount >= 5) {
-        return jsonError(
-          409,
-          'SPEED_LIMIT_REACHED',
-          'スピード開発では、このAIとのやりとりは5回までです。次のAIに進んでください。',
-        );
-      }
-    } catch (error) {
-      console.error('workspace chat: speed limit failed', error);
-      return jsonError(500, 'INTERNAL_ERROR', '会話履歴を確認できませんでした');
-    }
-  }
-
   if (!reuseUserMessage) {
     try {
       await createMessage({
         conversationId: conversation.id,
         role: 'user',
         content: input.message,
-        speedMode: input.speedMode,
       });
       await updateConversationTitleIfDefault(
         conversation.id,
@@ -353,7 +333,6 @@ export async function POST(request: Request) {
     agent,
     sources,
     referenceText,
-    input.speedMode,
   );
   const chatMessages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
@@ -431,7 +410,6 @@ export async function POST(request: Request) {
             history,
             sources,
             references: referenceText,
-            speedMode: input.speedMode,
             signal: upstream.signal,
             onEvent: (event) => {
               if (event.type === 'agent') {

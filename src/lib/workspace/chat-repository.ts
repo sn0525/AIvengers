@@ -582,7 +582,6 @@ export type CreateMessageInput = {
   tokensIn?: number;
   tokensOut?: number;
   latencyMs?: number | null;
-  speedMode?: boolean;
 };
 
 export async function createMessage(
@@ -591,8 +590,8 @@ export async function createMessage(
   const result = await query<MessageRow>(
     `INSERT INTO ws_messages
        (conversation_id, role, expert_id, content, reasoning,
-        tokens_in, tokens_out, latency_ms, speed_mode)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+        tokens_in, tokens_out, latency_ms)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
      RETURNING id, conversation_id, role, expert_id, content, reasoning,
                tokens_in, tokens_out, latency_ms, created_at`,
     [
@@ -604,7 +603,6 @@ export async function createMessage(
       input.tokensIn ?? 0,
       input.tokensOut ?? 0,
       input.latencyMs ?? null,
-      input.speedMode ?? false,
     ],
   );
   const row = result.rows[0];
@@ -618,47 +616,6 @@ export async function createMessage(
     [input.conversationId],
   );
   return toMessage(row);
-}
-
-export async function countSpeedUserMessages(
-  projectId: string,
-  expertKey: WorkspaceConversationExpert,
-): Promise<number> {
-  const result = await query<{ count: string }>(
-    `SELECT count(*)::text AS count
-       FROM ws_messages m
-       JOIN ws_conversations c ON c.id = m.conversation_id
-      WHERE c.project_id = $1
-        AND c.expert_key = $2
-        AND c.experiment_session_id IS NULL
-        AND m.role = 'user'
-        AND m.speed_mode = true`,
-    [projectId, expertKey],
-  );
-  return Number(result.rows[0]?.count ?? 0);
-}
-
-export async function countSpeedUserMessagesForConversation(
-  conversationId: string,
-): Promise<number> {
-  const result = await query<{ count: string }>(
-    `WITH target AS (
-       SELECT project_id, expert_key
-         FROM ws_conversations
-        WHERE id = $1
-     )
-     SELECT count(*)::text AS count
-       FROM ws_messages m
-       JOIN ws_conversations c ON c.id = m.conversation_id
-       CROSS JOIN target
-      WHERE c.project_id = target.project_id
-        AND c.expert_key = target.expert_key
-        AND c.experiment_session_id IS NULL
-        AND m.role = 'user'
-        AND m.speed_mode = true`,
-    [conversationId],
-  );
-  return Number(result.rows[0]?.count ?? 0);
 }
 
 export async function updateConversationTitleIfDefault(

@@ -23,7 +23,6 @@ export function buildWorkspaceSystemPrompt(
   agent: WorkspaceAgent,
   sources: readonly RagSource[] = [],
   referenceText = '',
-  speedMode = false,
 ): string {
   const activeStep = context.steps.find((step) => step.status === 'active');
   const decisions =
@@ -88,17 +87,6 @@ export function buildWorkspaceSystemPrompt(
     '# 今回の担当',
     agent.systemPrompt,
     '',
-    ...(speedMode
-      ? [
-          '',
-          '# スピード開発モード',
-          '- 自分で判断できることは仮決定して、そのまま進める。',
-          '- ユーザーに聞くのは、後戻りが難しい判断や、大きく作り直す判断だけにする。',
-          '- 1回の回答で質問は最大1つ。選択肢は2〜3個に絞り、推奨案を1つ示す。',
-          '- 仮決定したことは「仮決定」と明記する。',
-          '- 短く、結論から書く。',
-        ]
-      : []),
     '',
     '# 出力',
     '結論、理由、まずは決めること、次は決めること、注意点の順で、やさしく整理してください。',
