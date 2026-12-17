@@ -73,13 +73,16 @@ npm run tunnel
 
 ### AI 接続設定
 
-- `/settings/ai` から DeepSeek API キーを設定
+- `/settings/ai` から、使用するAI（DeepSeek / Google Gemini / OpenAI）とモデルを選択
+- AIごとにAPIキーを入力し、保存時に接続テストを実行
 - キーはブラウザに保存せず、サーバー側で暗号化して `ws_app_settings` に保存
 - 画面には末尾 4 文字だけを表示
-- `.env.local` のキーがある場合はフォールバックとして使用
+- 設定画面で保存したAI・モデル・キーが `.env.local` より優先
+- `.env.local` のキーは、画面で未設定のときのフォールバックとして使用
 - **localhost からのみ**設定可能。公開 URL では変更できない
 - `APP_ENCRYPTION_KEY` 未設定のローカル環境では `.data/ai-settings.key` を自動生成
 - キーは `localStorage` に保存しない
+- 使用できるモデルの候補を選ぶか、モデル名を直接入力できる
 
 ### プロジェクトの編集・削除
 
@@ -261,11 +264,18 @@ DATABASE_URL=postgresql://aivengers:aivengers_dev_pw@localhost:5433/aivengers
 `.env.local`（AI キー。コミットしない）:
 
 ```dotenv
+AI_PROVIDER=deepseek
 DEEPSEEK_API_KEY=your_api_key_here
 DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
 DEEPSEEK_MODEL=deepseek-flash
 DEEPSEEK_TIMEOUT_MS=30000
 DEEPSEEK_MAX_RETRIES=1
+GEMINI_API_KEY=
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+GEMINI_MODEL=gemini-2.5-flash
+OPENAI_API_KEY=
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4.1-mini
 EMBEDDING_PROVIDER=local
 EMBEDDING_MODEL=Xenova/multilingual-e5-small
 EMBEDDING_DIM=384

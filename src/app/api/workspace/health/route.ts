@@ -1,11 +1,6 @@
 import { connection, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import {
-  getActiveAiModel,
-  getAiProviderLabel,
-  isAiConfigured,
-} from '@/lib/ai/client';
-import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
+import { getAiKeyStatus } from '@/lib/ai/api-key-store';
 
 const DB_CHECK_TIMEOUT_MS = 1500;
 
@@ -36,16 +31,17 @@ export async function GET() {
   }
 
   const latencyMs = Date.now() - startedAt;
-  await initializeStoredApiKey();
-  const configured = isAiConfigured();
-  const provider = getAiProviderLabel();
-  const model = getActiveAiModel();
+  const aiStatus = await getAiKeyStatus();
 
   return NextResponse.json(
     {
       app: 'ok',
       db: { ok: dbOk, latencyMs },
-      ai: { configured, provider, model },
+      ai: {
+        configured: aiStatus.configured,
+        provider: aiStatus.provider,
+        model: aiStatus.model,
+      },
     },
     { status: 200 },
   );

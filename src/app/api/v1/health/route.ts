@@ -1,11 +1,6 @@
 import { connection, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import {
-  getActiveAiModel,
-  getAiProviderLabel,
-  isAiConfigured,
-} from '@/lib/ai/client';
-import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
+import { getAiKeyStatus } from '@/lib/ai/api-key-store';
 
 
 export async function GET() {
@@ -18,18 +13,16 @@ export async function GET() {
     db = 'ng';
   }
 
-  await initializeStoredApiKey();
-  const configured = isAiConfigured();
-  const model = getActiveAiModel();
+  const aiStatus = await getAiKeyStatus();
 
   return NextResponse.json(
     {
       status: db === 'ok' ? 'ok' : 'degraded',
       db,
       ai: {
-        provider: getAiProviderLabel(),
-        model,
-        configured,
+        provider: aiStatus.provider,
+        model: aiStatus.model,
+        configured: aiStatus.configured,
       },
       version: 'v1',
     },
