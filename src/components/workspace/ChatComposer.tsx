@@ -197,14 +197,21 @@ export function ChatComposer({
               value={input}
               onChange={(event) => onInputChange(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                const composing =
+                  event.nativeEvent.isComposing ||
+                  event.nativeEvent.keyCode === 229;
+                if (
+                  event.key === 'Enter' &&
+                  !event.shiftKey &&
+                  !composing
+                ) {
                   event.preventDefault();
                   onSend();
                 }
               }}
               disabled={isStreaming}
               maxLength={4000}
-              placeholder="質問を入力してください（⌘↵ で送信）"
+              placeholder="質問を入力してください（Enterで送信 / Shift+Enterで改行）"
               className="block w-full resize-none bg-transparent px-1 py-0.5 text-[12.5px] leading-[1.9] text-ink placeholder:text-faint disabled:cursor-not-allowed disabled:text-faint"
             />
             <div className="mt-1 flex items-center gap-2">

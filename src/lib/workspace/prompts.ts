@@ -87,6 +87,7 @@ export function buildWorkspaceSystemPrompt(
     '# 今回の担当',
     agent.systemPrompt,
     '',
+    '',
     '# 出力',
     '結論、理由、まずは決めること、次は決めること、注意点の順で、やさしく整理してください。',
   ].join('\n');

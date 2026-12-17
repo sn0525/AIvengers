@@ -126,8 +126,7 @@ export default async function ProjectWorkspacePage({
   const selectedProject = projects.find((project) => project.id === id);
   if (!selectedProject) return <EmptyProject />;
   const expertKey = parseExpertKey(query.expert);
-  const mode: WorkspaceConversationMode =
-    query.mode === 'project' ? 'project' : 'free';
+  const mode: WorkspaceConversationMode = 'free';
   const referenceKeys = parseReferenceKeys(query.ref, expertKey);
   const context = await getWorkspaceContext(selectedProject.id);
   if (!context) return <EmptyProject />;
