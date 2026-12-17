@@ -19,6 +19,7 @@ import {
   Trash2,
   Users,
   History,
+  FolderOpen,
   ListChecks,
   X,
 } from 'lucide-react';
@@ -1244,6 +1245,13 @@ export function CoreWorkspace({
           >
             <Bookmark size={12} aria-hidden="true" />
             設計メモ
+          </Link>
+          <Link
+            href={`/projects/${encodeURIComponent(context.project.id)}/files`}
+            className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
+          >
+            <FolderOpen size={12} aria-hidden="true" />
+            ファイル
           </Link>
           <Link
             href={`/projects/${encodeURIComponent(context.project.id)}/settings`}
