@@ -761,7 +761,7 @@ export function CoreWorkspace({
     projectId: context.project.id,
     expertId: expertKey === 'team' ? 'se' : expertKey,
     mode: expertKey === 'team' ? 'multi' : 'single',
-    useRag: mode === 'project',
+    useRag: false,
     referenceExpertKeys: referenceKeys,
     onFinish: handleFinish,
   });
@@ -1290,32 +1290,6 @@ export function CoreWorkspace({
             <RefreshCw size={12} aria-hidden="true" />
             更新
           </button>
-          <div className="flex items-center gap-0.5 rounded-panel border border-line bg-surface-2 p-0.5">
-            <Link
-              href={workspaceHref(context.project.id, expertKey, 'project', referenceKeys, conversation.id)}
-              aria-current={mode === 'project' ? 'page' : undefined}
-              className={cn(
-                'rounded-button px-2 py-1 text-[10px] font-medium',
-                mode === 'project'
-                  ? 'bg-surface text-blue-ink shadow-card'
-                  : 'text-muted',
-              )}
-            >
-              資料に基づく
-            </Link>
-            <Link
-              href={workspaceHref(context.project.id, expertKey, 'free', referenceKeys, conversation.id)}
-              aria-current={mode === 'free' ? 'page' : undefined}
-              className={cn(
-                'rounded-button px-2 py-1 text-[10px] font-medium',
-                mode === 'free'
-                  ? 'bg-surface text-amber shadow-card'
-                  : 'text-muted',
-              )}
-            >
-              自由に発想
-            </Link>
-          </div>
           <Link
             href={notesHref}
             className="inline-flex items-center gap-1.5 rounded-button border border-line bg-surface px-2.5 py-1.5 text-[10px] font-medium text-ink-2 hover:bg-surface-2"
@@ -1506,12 +1480,6 @@ export function CoreWorkspace({
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-muted">担当 AI</dt>
                 <dd className="font-medium text-blue-ink">{expertLabel(expertKey)}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <dt className="text-muted">参照モード</dt>
-                <dd className="font-medium text-ink-2">
-                  {mode === 'project' ? '資料参照' : '自由'}
-                </dd>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <dt className="text-muted">参照資料</dt>
@@ -1797,7 +1765,14 @@ export function CoreWorkspace({
                 disabled={chat.isStreaming}
                 onChange={(event) => setInput(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                  const composing =
+                    event.nativeEvent.isComposing ||
+                    event.nativeEvent.keyCode === 229;
+                  if (
+                    event.key === 'Enter' &&
+                    !event.shiftKey &&
+                    !composing
+                  ) {
                     event.preventDefault();
                     sendMessage(input);
                   }
@@ -1812,6 +1787,9 @@ export function CoreWorkspace({
               <div className="mt-1 flex items-center gap-2">
                 <span className="font-mono text-[9px] text-muted">
                   {input.length} / 4000
+                </span>
+                <span className="hidden text-[8px] text-muted sm:inline">
+                  Enterで送信 / Shift+Enterで改行
                 </span>
                 {chat.isStreaming ? (
                   <button
