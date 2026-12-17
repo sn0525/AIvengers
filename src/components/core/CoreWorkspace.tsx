@@ -241,73 +241,6 @@ function ExpertTabs({
   );
 }
 
-function ReferenceSelector({
-  projectId,
-  conversationId,
-  expertKey,
-  mode,
-  referenceKeys,
-  disabled,
-}: {
-  projectId: string;
-  conversationId: string;
-  expertKey: WorkspaceConversationExpert;
-  mode: WorkspaceConversationMode;
-  referenceKeys: WorkspaceConversationExpert[];
-  disabled: boolean;
-}) {
-  const router = useRouter();
-  const options = [
-    { key: 'team' as const, label: '5 体チーム' },
-    ...WORKSPACE_EXPERTS.map((agent) => ({
-      key: agent.id as WorkspaceConversationExpert,
-      label: `${agent.name} AI`,
-    })),
-  ].filter((option) => option.key !== expertKey);
-
-  const toggle = (key: WorkspaceConversationExpert) => {
-    const next = referenceKeys.includes(key)
-      ? referenceKeys.filter((item) => item !== key)
-      : [...referenceKeys, key];
-    router.push(workspaceHref(projectId, expertKey, mode, next, conversationId));
-  };
-
-  return (
-    <details className="relative">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-chip border border-line bg-surface px-2 py-1 text-[10px] font-medium text-ink-2 hover:bg-surface-2">
-        参照を編集
-        <span className="rounded bg-surface-2 px-1 font-mono text-[9px] text-muted">
-          {referenceKeys.length}
-        </span>
-      </summary>
-      <div className="absolute right-0 z-30 mt-1 w-56 rounded-panel border border-line bg-surface p-2 shadow-pop">
-        <p className="px-1 text-[9px] leading-[1.6] text-muted">
-          他の専門 AI の発言を参考にします。現在の会話は含みません。
-        </p>
-        <ul className="mt-1.5 space-y-0.5">
-          {options.map((option) => (
-            <li key={option.key}>
-              <label className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-[10px] text-ink-2 hover:bg-surface-2">
-                <input
-                  type="checkbox"
-                  checked={referenceKeys.includes(option.key)}
-                  disabled={disabled}
-                  onChange={() => toggle(option.key)}
-                  className="size-3 accent-blue"
-                />
-                {option.label}
-              </label>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-1 border-t border-line px-1 pt-1 text-[9px] text-muted">
-          会話を切り替えると参照設定も保持されます。
-        </p>
-      </div>
-    </details>
-  );
-}
-
 function EmptyWorkspace({ expertKey }: { expertKey: WorkspaceConversationExpert }) {
   const isTeam = expertKey === 'team';
   const agent = isTeam ? null : getWorkspaceAgent(expertKey);
@@ -340,7 +273,7 @@ function UserBubble({ message }: { message: CoreMessage }) {
   return (
     <div className="flex flex-col items-end gap-1">
       <p className="text-[9px] text-muted">あなた · {formatTime(message.createdAt)}</p>
-      <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-card border border-line-2 bg-surface-2 px-4 py-2.5 text-[13px] leading-[1.9] text-ink-2">
+      <p className="max-w-[88%] whitespace-pre-wrap break-words rounded-card border border-blue/20 bg-blue-soft px-4 py-2.5 text-[13px] leading-[1.9] text-ink">
         {message.content}
       </p>
     </div>
@@ -1094,6 +1027,11 @@ export function CoreWorkspace({
       }
     : null;
   const hasTeamAnswer = messages.some((message) => message.role === 'assistant');
+  const latestQuestion =
+    lastSent ??
+    [...messages].reverse().find((message) => message.role === 'user')
+      ?.content ??
+    null;
   const nextExpert = !isTeam ? NEXT_EXPERT[expertKey] : undefined;
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
@@ -1398,32 +1336,12 @@ export function CoreWorkspace({
               <p className="text-[10px] text-muted">
                 {isTeam
                   ? 'PM・SE・UI/UX・DB・QA が順に検討します'
-                  : 'この専門 AI との会話だけを表示しています'}
+                  : 'この会話を表示し、他のAIの会話も参照します'}
               </p>
             </div>
-            <ReferenceSelector
-              projectId={context.project.id}
-              conversationId={conversation.id}
-              expertKey={expertKey}
-              mode={mode}
-              referenceKeys={referenceKeys}
-              disabled={chat.isStreaming}
-            />
-            <div className="flex flex-wrap items-center gap-1 text-[9px]">
-              <span className="text-muted">参照中:</span>
-              {referenceKeys.length === 0 ? (
-                <span className="text-muted">なし</span>
-              ) : (
-                referenceKeys.map((key) => (
-                  <span
-                    key={key}
-                    className="rounded-chip bg-blue-soft px-1.5 py-0.5 font-medium text-blue-ink"
-                  >
-                    {expertLabel(key)}
-                  </span>
-                ))
-              )}
-            </div>
+            <span className="rounded-chip bg-blue-soft px-2 py-1 text-[9px] font-medium text-blue-ink">
+              他のAIの会話も参照中
+            </span>
           </div>
 
           <main
@@ -1624,6 +1542,17 @@ export function CoreWorkspace({
 
       <footer className="sticky bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur">
         <div className="mx-auto w-full max-w-7xl px-4 py-3 sm:px-6">
+          {latestQuestion ? (
+            <section
+              aria-label="直近の送信内容"
+              className="mb-2 rounded-panel border border-line bg-surface-2 px-3 py-2"
+            >
+              <p className="text-[9px] font-semibold text-muted">あなたの質問</p>
+              <p className="mt-0.5 max-h-20 overflow-y-auto whitespace-pre-wrap break-words text-[11px] leading-[1.7] text-ink">
+                {latestQuestion}
+              </p>
+            </section>
+          ) : null}
           {error ? (
             <div role="alert" className="mb-2 rounded-panel border border-rose/30 bg-rose-soft px-3 py-2 text-[11px] text-rose">
               {error}

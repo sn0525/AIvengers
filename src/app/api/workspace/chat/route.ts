@@ -85,7 +85,7 @@ const requestSchema = z.object({
   retry: z.boolean().optional(),
 });
 
-const REFERENCE_MAX_TOTAL = 6000;
+const REFERENCE_MAX_TOTAL = 12000;
 const REFERENCE_MAX_MESSAGE = 700;
 
 function truncateReference(text: string, max = REFERENCE_MAX_MESSAGE): string {
