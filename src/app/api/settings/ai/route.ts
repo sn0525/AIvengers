@@ -15,7 +15,6 @@ import {
   isAiProviderId,
   type AiProviderId,
 } from '@/lib/ai/providers';
-import { isLocalRequestHeaders } from '@/lib/security/local-request';
 
 const saveSchema = z.object({
   provider: z.enum(['deepseek', 'gemini', 'openai_compatible']).optional(),
@@ -27,14 +26,7 @@ function jsonError(status: number, code: string, message: string) {
   return NextResponse.json({ error: { code, message } }, { status });
 }
 
-function localOnly(request: Request): Response | null {
-  if (!isLocalRequestHeaders(request.headers)) {
-    return jsonError(
-      403,
-      'LOCAL_ONLY',
-      'AI 接続設定はサーバーを起動した PC からのみ変更できます',
-    );
-  }
+function guardRequest(request: Request): Response | null {
   const origin = request.headers.get('origin');
   if (origin) {
     try {
@@ -50,7 +42,7 @@ function localOnly(request: Request): Response | null {
 
 export async function GET(request: Request) {
   await connection();
-  const denied = localOnly(request);
+  const denied = guardRequest(request);
   if (denied) return denied;
   await initializeStoredApiKey();
   return NextResponse.json(await getAiKeyStatus());
@@ -58,7 +50,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   await connection();
-  const denied = localOnly(request);
+  const denied = guardRequest(request);
   if (denied) return denied;
 
   let body: unknown;
@@ -116,7 +108,7 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   await connection();
-  const denied = localOnly(request);
+  const denied = guardRequest(request);
   if (denied) return denied;
   await initializeStoredApiKey();
 
