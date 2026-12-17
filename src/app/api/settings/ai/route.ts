@@ -3,14 +3,24 @@ import { z } from 'zod';
 import {
   clearStoredApiKey,
   getAiKeyStatus,
+  getProviderConnection,
   initializeStoredApiKey,
-  setStoredApiKey,
+  isValidModelId,
+  setStoredAiKey,
+  setStoredAiSelection,
   testApiKey,
 } from '@/lib/ai/api-key-store';
+import {
+  getAiProvider,
+  isAiProviderId,
+  type AiProviderId,
+} from '@/lib/ai/providers';
 import { isLocalRequestHeaders } from '@/lib/security/local-request';
 
 const saveSchema = z.object({
-  apiKey: z.string().trim().min(16).max(300),
+  provider: z.enum(['deepseek', 'gemini', 'openai_compatible']).optional(),
+  model: z.string().trim().min(1).max(100).optional(),
+  apiKey: z.string().trim().min(16).max(300).optional(),
 });
 
 function jsonError(status: number, code: string, message: string) {
@@ -59,19 +69,46 @@ export async function POST(request: Request) {
   }
   const parsed = saveSchema.safeParse(body);
   if (!parsed.success) {
-    return jsonError(400, 'VALIDATION_ERROR', 'API キーを確認してください');
+    return jsonError(400, 'VALIDATION_ERROR', 'AI の設定を確認してください');
   }
 
-  const test = await testApiKey(parsed.data.apiKey);
+  await initializeStoredApiKey();
+  const current = await getAiKeyStatus();
+  const provider: AiProviderId = parsed.data.provider ?? current.provider;
+  const model =
+    parsed.data.model?.trim() ||
+    (provider === current.provider
+      ? current.model
+      : getProviderConnection(provider).model);
+  if (!isValidModelId(model)) {
+    return jsonError(400, 'VALIDATION_ERROR', 'モデル名を確認してください');
+  }
+
+  const newApiKey = parsed.data.apiKey?.trim();
+  const existing = getProviderConnection(provider, model);
+  const apiKeyToTest = newApiKey || existing.apiKey;
+  if (!apiKeyToTest) {
+    const providerName = getAiProvider(provider).label;
+    return jsonError(
+      400,
+      'API_KEY_REQUIRED',
+      `${providerName}のAPIキーを入力してください`,
+    );
+  }
+
+  const test = await testApiKey(provider, apiKeyToTest);
   if (!test.ok) {
     return jsonError(400, 'AI_KEY_TEST_FAILED', test.message);
   }
 
   try {
-    await setStoredApiKey(parsed.data.apiKey);
+    if (newApiKey) {
+      await setStoredAiKey(provider, newApiKey);
+    }
+    await setStoredAiSelection(provider, model);
   } catch (error) {
     console.error('ai settings: save failed', error);
-    return jsonError(500, 'INTERNAL_ERROR', 'API キーを保存できませんでした');
+    return jsonError(500, 'INTERNAL_ERROR', 'AI の設定を保存できませんでした');
   }
 
   return NextResponse.json(await getAiKeyStatus());
@@ -81,8 +118,15 @@ export async function DELETE(request: Request) {
   await connection();
   const denied = localOnly(request);
   if (denied) return denied;
+  await initializeStoredApiKey();
+
+  const requested = new URL(request.url).searchParams.get('provider');
+  const current = await getAiKeyStatus();
+  const provider: AiProviderId = isAiProviderId(requested)
+    ? requested
+    : current.provider;
   try {
-    await clearStoredApiKey();
+    await clearStoredApiKey(provider);
   } catch (error) {
     console.error('ai settings: clear failed', error);
     return jsonError(500, 'INTERNAL_ERROR', 'API キーを削除できませんでした');

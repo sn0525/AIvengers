@@ -39,7 +39,10 @@ import {
   toChatMessages,
 } from '@/lib/workspace/prompts';
 import { getWorkspaceContext } from '@/lib/workspace/repository';
-import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
+import {
+  getResolvedAiConnection,
+  initializeStoredApiKey,
+} from '@/lib/ai/api-key-store';
 import {
   OrchestratorError,
   runWorkspaceAgents,
@@ -260,7 +263,7 @@ export async function POST(request: Request) {
   }
 
   const agent = getWorkspaceAgent(forcedExpertId);
-  const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
+  const model = getResolvedAiConnection().model;
   const startedAt = Date.now();
 
   // 再試行時、前回すでに保存済みのユーザーメッセージがあれば再利用する。

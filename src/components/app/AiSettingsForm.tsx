@@ -5,11 +5,27 @@ import Link from 'next/link';
 import { Eye, EyeOff, KeyRound, Loader2, ShieldCheck, Trash2 } from 'lucide-react';
 import { ConfirmDialog } from '@/components/workspace/ConfirmDialog';
 
+type AiProviderId = 'deepseek' | 'gemini' | 'openai_compatible';
+
+type AiProviderStatus = {
+  id: AiProviderId;
+  label: string;
+  description: string;
+  configured: boolean;
+  source: 'db' | 'env' | 'none';
+  maskedKey: string | null;
+  defaultModel: string;
+  models: string[];
+};
+
 type AiStatus = {
   configured: boolean;
   source: 'db' | 'env' | 'none';
   maskedKey: string | null;
   model: string;
+  provider: AiProviderId;
+  providerLabel: string;
+  providers: AiProviderStatus[];
 };
 
 function readError(value: unknown): string | null {
@@ -28,6 +44,10 @@ const SOURCE_LABEL: Record<AiStatus['source'], string> = {
 
 export function AiSettingsForm() {
   const [status, setStatus] = useState<AiStatus | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState<AiProviderId | null>(
+    null,
+  );
+  const [model, setModel] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [showKey, setShowKey] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -48,7 +68,10 @@ export function AiSettingsForm() {
           setError(readError(payload) ?? '設定を読み込めませんでした');
           return;
         }
-        setStatus(payload as AiStatus);
+        const next = payload as AiStatus;
+        setStatus(next);
+        setSelectedProvider(next.provider);
+        setModel(next.model);
       } catch {
         if (!cancelled) setError('設定を読み込めませんでした');
       } finally {
@@ -60,47 +83,95 @@ export function AiSettingsForm() {
     };
   }, []);
 
+  const selectedProviderStatus =
+    status?.providers.find((provider) => provider.id === selectedProvider) ??
+    null;
+  const selectionChanged = Boolean(
+    status &&
+      selectedProvider !== status.provider &&
+      selectedProvider !== null,
+  ) || Boolean(status && model.trim() !== status.model);
+  const hasNewKey = Boolean(apiKey.trim());
+  const canSave =
+    Boolean(status && selectedProvider && model.trim()) &&
+    !busy &&
+    (hasNewKey || (selectionChanged && Boolean(selectedProviderStatus?.configured)));
+
+  const changeProvider = (nextId: AiProviderId) => {
+    setSelectedProvider(nextId);
+    setApiKey('');
+    setError(null);
+    setNotice(null);
+    const nextStatus = status?.providers.find((provider) => provider.id === nextId);
+    setModel(
+      nextId === status?.provider
+        ? (status?.model ?? '')
+        : (nextStatus?.defaultModel ?? ''),
+    );
+  };
+
   const save = async () => {
-    if (!apiKey.trim() || busy) return;
+    if (!status || !selectedProvider || !canSave) return;
     setBusy(true);
     setError(null);
     setNotice(null);
+    const trimmedKey = apiKey.trim();
+    const providerChanged = selectedProvider !== status.provider;
     try {
       const response = await fetch('/api/settings/ai', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ apiKey }),
+        body: JSON.stringify({
+          provider: selectedProvider,
+          model: model.trim(),
+          ...(trimmedKey ? { apiKey: trimmedKey } : {}),
+        }),
       });
       const payload: unknown = await response.json();
       if (!response.ok) {
-        setError(readError(payload) ?? 'API キーを保存できませんでした');
+        setError(readError(payload) ?? 'AI の設定を保存できませんでした');
         return;
       }
-      setStatus(payload as AiStatus);
+      const next = payload as AiStatus;
+      setStatus(next);
+      setSelectedProvider(next.provider);
+      setModel(next.model);
       setApiKey('');
       setShowKey(false);
-      setNotice('API キーを保存しました。AI に反映されています。');
+      setNotice(
+        trimmedKey
+          ? 'API キーを保存し、AI の設定を更新しました。'
+          : providerChanged
+            ? '使用するAIを切り替えました。'
+            : 'モデルを変更しました。',
+      );
     } catch {
-      setError('API キーを保存できませんでした');
+      setError('AI の設定を保存できませんでした');
     } finally {
       setBusy(false);
     }
   };
 
   const clear = async () => {
-    if (clearing) return;
+    if (clearing || !selectedProvider) return;
     setClearing(true);
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch('/api/settings/ai', { method: 'DELETE' });
+      const response = await fetch(
+        `/api/settings/ai?provider=${encodeURIComponent(selectedProvider)}`,
+        { method: 'DELETE' },
+      );
       const payload: unknown = await response.json();
       if (!response.ok) {
         setError(readError(payload) ?? 'API キーを削除できませんでした');
         return;
       }
-      setStatus(payload as AiStatus);
+      const next = payload as AiStatus;
+      setStatus(next);
       setClearOpen(false);
+      setApiKey('');
+      setShowKey(false);
       setNotice('保存した API キーを削除しました。');
     } catch {
       setError('API キーを削除できませんでした');
@@ -108,6 +179,12 @@ export function AiSettingsForm() {
       setClearing(false);
     }
   };
+
+  const modelOptions = selectedProviderStatus?.models ?? [];
+  const suggestions =
+    model.trim() && !modelOptions.includes(model.trim())
+      ? [model.trim(), ...modelOptions]
+      : modelOptions;
 
   return (
     <div className="mx-auto w-full max-w-xl px-5 py-10 sm:px-8">
@@ -121,10 +198,10 @@ export function AiSettingsForm() {
             <KeyRound size={17} aria-hidden="true" />
           </span>
           <div>
-            <h1 className="text-[20px] font-bold tracking-tight text-ink">
+            <h1 className="text-[18px] font-bold tracking-tight text-ink">
               AI 接続設定
             </h1>
-            <p className="text-[10px] text-muted">DeepSeek API キー</p>
+            <p className="text-[10px] text-muted">使用するAIとAPIキー</p>
           </div>
           <span className="ml-auto inline-flex items-center gap-1 rounded-chip bg-teal-soft px-2 py-0.5 text-[9px] font-medium text-teal">
             <ShieldCheck size={11} aria-hidden="true" />
@@ -134,7 +211,7 @@ export function AiSettingsForm() {
 
         <div className="mt-5 rounded-panel border border-line bg-surface-2 p-3.5">
           <p className="text-[9px] font-semibold tracking-[0.12em] text-muted">
-            現在の状態
+            現在の設定
           </p>
           {loading ? (
             <p className="mt-2 flex items-center gap-1.5 text-[11px] text-muted">
@@ -150,6 +227,14 @@ export function AiSettingsForm() {
                 </dd>
               </div>
               <div className="flex justify-between gap-3">
+                <dt className="text-muted">使用するAI</dt>
+                <dd className="font-semibold text-ink-2">{status.providerLabel}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted">モデル</dt>
+                <dd className="font-mono text-ink-2">{status.model}</dd>
+              </div>
+              <div className="flex justify-between gap-3">
                 <dt className="text-muted">キー</dt>
                 <dd className="font-mono text-ink-2">{status.maskedKey ?? '—'}</dd>
               </div>
@@ -157,19 +242,9 @@ export function AiSettingsForm() {
                 <dt className="text-muted">取得元</dt>
                 <dd className="text-ink-2">{SOURCE_LABEL[status.source]}</dd>
               </div>
-              <div className="flex justify-between gap-3">
-                <dt className="text-muted">モデル</dt>
-                <dd className="font-mono text-ink-2">{status.model}</dd>
-              </div>
             </dl>
           ) : null}
         </div>
-
-        {status?.source === 'env' ? (
-          <p className="mt-3 rounded-panel bg-amber-soft px-3 py-2 text-[10px] leading-[1.7] text-amber">
-            現在は `.env.local` のキーを使用しています。ここで保存すると、アプリ内のキーが優先されます。
-          </p>
-        ) : null}
 
         <form
           className="mt-5 space-y-3"
@@ -178,6 +253,68 @@ export function AiSettingsForm() {
             void save();
           }}
         >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-[11px] font-semibold text-ink-2">
+              使用するAI
+              <select
+                value={selectedProvider ?? ''}
+                onChange={(event) => {
+                  const nextId = event.target.value as AiProviderId;
+                  changeProvider(nextId);
+                }}
+                disabled={!status || busy}
+                className="mt-1.5 w-full rounded-button border border-line bg-surface-2 px-3 py-2 text-[12px] text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/15 disabled:cursor-not-allowed disabled:text-faint"
+              >
+                {(status?.providers ?? []).map((provider) => (
+                  <option key={provider.id} value={provider.id}>
+                    {provider.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="block text-[11px] font-semibold text-ink-2">
+              モデル
+              <input
+                type="text"
+                list="ai-model-options"
+                value={model}
+                onChange={(event) => setModel(event.target.value)}
+                disabled={!status || busy}
+                spellCheck={false}
+                placeholder={selectedProviderStatus?.defaultModel ?? 'モデル名'}
+                className="mt-1.5 w-full rounded-button border border-line bg-surface-2 px-3 py-2 font-mono text-[12px] text-ink outline-none focus:border-blue focus:ring-2 focus:ring-blue/15 disabled:cursor-not-allowed disabled:text-faint"
+              />
+              <datalist id="ai-model-options">
+                {suggestions.map((option) => (
+                  <option key={option} value={option} />
+                ))}
+              </datalist>
+            </label>
+          </div>
+
+          <div className="rounded-panel border border-line bg-surface px-3 py-2 text-[10px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted">このAIのAPIキー</span>
+              <span
+                className={
+                  selectedProviderStatus?.configured
+                    ? 'font-medium text-teal'
+                    : 'font-medium text-rose'
+                }
+              >
+                {selectedProviderStatus?.configured
+                  ? `設定済み ${selectedProviderStatus.maskedKey ?? ''}`
+                  : '未設定'}
+              </span>
+            </div>
+            {selectedProviderStatus?.source === 'env' ? (
+              <p className="mt-1.5 leading-[1.7] text-amber">
+                .env.local のキーを使用しています。ここで保存すると、アプリ内のキーが優先されます。
+              </p>
+            ) : null}
+          </div>
+
           <label className="block text-[11px] font-semibold text-ink-2">
             API キー
             <div className="mt-1.5 flex items-center rounded-button border border-line bg-surface-2 focus-within:border-blue focus-within:ring-2 focus-within:ring-blue/15">
@@ -187,7 +324,7 @@ export function AiSettingsForm() {
                 onChange={(event) => setApiKey(event.target.value)}
                 autoComplete="new-password"
                 spellCheck={false}
-                placeholder="sk-..."
+                placeholder="APIキー（変更する場合のみ入力）"
                 className="min-w-0 flex-1 bg-transparent px-3 py-2 font-mono text-[12px] text-ink outline-none"
               />
               <button
@@ -200,6 +337,20 @@ export function AiSettingsForm() {
               </button>
             </div>
           </label>
+
+          {selectedProviderStatus &&
+          !selectedProviderStatus.configured &&
+          !hasNewKey ? (
+            <p className="rounded-panel bg-amber-soft px-3 py-2 text-[10px] leading-[1.7] text-amber">
+              {selectedProviderStatus.label} はAPIキーが未設定です。APIキーを入力してください。
+            </p>
+          ) : null}
+
+          {status && selectedProvider && selectedProvider !== status.provider ? (
+            <p className="rounded-panel bg-amber-soft px-3 py-2 text-[10px] leading-[1.7] text-amber">
+              保存すると、使用するAIを「{selectedProviderStatus?.label}」に切り替えます。
+            </p>
+          ) : null}
 
           {error ? (
             <p role="alert" className="rounded-panel bg-rose-soft px-3 py-2 text-[11px] text-rose">
@@ -214,7 +365,7 @@ export function AiSettingsForm() {
 
           <button
             type="submit"
-            disabled={busy || !apiKey.trim()}
+            disabled={!canSave || busy}
             className="inline-flex w-full items-center justify-center gap-1.5 rounded-button bg-blue px-3 py-2.5 text-[11px] font-medium text-surface hover:bg-blue-ink disabled:cursor-not-allowed disabled:bg-line-2 disabled:text-faint"
           >
             {busy ? (
@@ -227,11 +378,11 @@ export function AiSettingsForm() {
         </form>
 
         <p className="mt-3 text-[9.5px] leading-[1.8] text-muted">
-          キーは暗号化してサーバー側に保存されます。ブラウザの localStorage には保存しません。
+          キーはAIごとに暗号化してサーバー側に保存されます。ブラウザの localStorage には保存しません。
           この画面はアプリを起動した PC（localhost）からのみ操作できます。
         </p>
 
-        {status?.source === 'db' ? (
+        {selectedProviderStatus?.source === 'db' ? (
           <button
             type="button"
             onClick={() => setClearOpen(true)}

@@ -1,11 +1,13 @@
 import { Check } from "lucide-react";
+import { getAiKeyStatus } from "@/lib/ai/api-key-store";
 
-export function StatusBar({
+export async function StatusBar({
   conversationId,
 }: {
   conversationId?: string | null;
 }) {
-  const model = process.env.DEEPSEEK_MODEL?.trim() || "deepseek-flash";
+  const aiStatus = await getAiKeyStatus();
+  const model = aiStatus.model;
   const sessionLabel = conversationId ? conversationId.slice(0, 8) : "—";
 
   return (

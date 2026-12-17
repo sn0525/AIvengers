@@ -1,5 +1,6 @@
 import type { AiResult, AiUsage, ChatMessage } from './types';
-import { getRuntimeApiKey } from './api-key-store';
+import { getResolvedAiConnection } from './api-key-store';
+import type { AiProviderId } from './providers';
 
 export type AiErrorCode =
   | 'AI_NOT_CONFIGURED'
@@ -30,6 +31,7 @@ export class AiError extends Error {
 }
 
 type DeepSeekConfig = {
+  providerLabel: string;
   apiKey: string;
   baseUrl: string;
   model: string;
@@ -66,70 +68,34 @@ function thinkingRequestOptions(
   };
 }
 
-const PLACEHOLDER_API_KEYS = new Set([
-  'your_api_key_here',
-  'APIキー入力',
-  'ここに取得したAPIキー',
-]);
-
-function getConfiguredApiKey(): string | undefined {
-  const stored = getRuntimeApiKey();
-  if (stored) return stored;
-  const key = process.env.DEEPSEEK_API_KEY?.trim();
-  if (!key || PLACEHOLDER_API_KEYS.has(key)) return undefined;
-  return key;
-}
-
 export function isDeepSeekConfigured(): boolean {
-  return Boolean(getConfiguredApiKey());
+  return Boolean(getResolvedAiConnection().apiKey);
 }
 
-export type AiProviderLabel = 'deepseek' | 'gemini' | 'openai_compatible';
+export type AiProviderLabel = AiProviderId;
 
 export function getAiProviderLabel(): AiProviderLabel {
-  const explicit = process.env.AI_PROVIDER?.trim().toLowerCase();
-  if (
-    explicit === 'deepseek' ||
-    explicit === 'gemini' ||
-    explicit === 'openai_compatible'
-  ) {
-    return explicit;
-  }
-  if (explicit === 'openai') return 'openai_compatible';
-
-  const baseUrl = process.env.DEEPSEEK_BASE_URL?.trim() ?? '';
-  if (baseUrl.includes('generativelanguage.googleapis.com')) return 'gemini';
-  if (
-    baseUrl.includes('openai.com') ||
-    baseUrl.includes('groq.com') ||
-    baseUrl.includes('openrouter.ai')
-  ) {
-    return 'openai_compatible';
-  }
-  return 'deepseek';
+  return getResolvedAiConnection().provider;
 }
 
 export function getDeepSeekConfig(): DeepSeekConfig {
-  const apiKey = getConfiguredApiKey();
-  if (!apiKey) {
+  const connection = getResolvedAiConnection();
+  if (!connection.apiKey) {
     throw new AiError(
       'AI_NOT_CONFIGURED',
-      'DeepSeekのAPIキーが設定されていません',
+      `${connection.providerLabel}のAPIキーが設定されていません`,
       503,
       false,
     );
   }
-  const baseUrl = (
-    process.env.DEEPSEEK_BASE_URL?.trim() || 'https://api.deepseek.com/v1'
-  ).replace(/\/+$/, '');
-  const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
   const timeoutMs = Number(process.env.DEEPSEEK_TIMEOUT_MS ?? 30000);
   const maxRetries = Number(process.env.DEEPSEEK_MAX_RETRIES ?? 1);
 
   return {
-    apiKey,
-    baseUrl,
-    model,
+    providerLabel: connection.providerLabel,
+    apiKey: connection.apiKey,
+    baseUrl: connection.baseUrl,
+    model: connection.model,
     timeoutMs: Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 30000,
     maxRetries:
       Number.isInteger(maxRetries) && maxRetries >= 0
@@ -138,11 +104,14 @@ export function getDeepSeekConfig(): DeepSeekConfig {
   };
 }
 
-async function httpError(response: Response): Promise<AiError> {
+async function httpError(
+  response: Response,
+  providerLabel: string,
+): Promise<AiError> {
   if (response.status === 401 || response.status === 403) {
     return new AiError(
       'AI_AUTH_ERROR',
-      'DeepSeekの認証に失敗しました。サーバー設定を確認してください',
+      `${providerLabel}の認証に失敗しました。サーバー設定を確認してください`,
       502,
       false,
     );
@@ -150,7 +119,7 @@ async function httpError(response: Response): Promise<AiError> {
   if (response.status === 402) {
     return new AiError(
       'AI_QUOTA_EXCEEDED',
-      'DeepSeekの残高が不足しています',
+      `${providerLabel}の残高が不足しています`,
       503,
       false,
     );
@@ -158,7 +127,7 @@ async function httpError(response: Response): Promise<AiError> {
   if (response.status === 429) {
     return new AiError(
       'AI_RATE_LIMITED',
-      'DeepSeekのレート制限に達しました。少し待って再試行してください',
+      `${providerLabel}のレート制限に達しました。少し待って再試行してください`,
       429,
       true,
     );
@@ -166,14 +135,14 @@ async function httpError(response: Response): Promise<AiError> {
   if (response.status >= 500) {
     return new AiError(
       'AI_UNAVAILABLE',
-      'DeepSeekが一時的に利用できません',
+      `${providerLabel}が一時的に利用できません`,
       503,
       true,
     );
   }
   return new AiError(
     'AI_BAD_RESPONSE',
-    'DeepSeekから不正な応答が返りました',
+    `${providerLabel}から不正な応答が返りました`,
     502,
     true,
   );
@@ -223,7 +192,7 @@ export async function chatCompletion(
       clear();
 
       if (!response.ok) {
-        throw await httpError(response);
+        throw await httpError(response, config.providerLabel);
       }
 
       const data = (await response.json()) as {
@@ -237,7 +206,7 @@ export async function chatCompletion(
       if (typeof text !== 'string') {
         throw new AiError(
           'AI_BAD_RESPONSE',
-          'DeepSeekの応答形式が正しくありません',
+          `${config.providerLabel}の応答形式が正しくありません`,
           502,
           true,
         );
@@ -269,7 +238,7 @@ export async function chatCompletion(
         if (attempt < config.maxRetries) continue;
         throw new AiError(
           'AI_TIMEOUT',
-          'DeepSeekの応答がタイムアウトしました',
+          `${config.providerLabel}の応答がタイムアウトしました`,
           504,
           true,
         );
@@ -289,7 +258,7 @@ export async function chatCompletion(
       }
       throw new AiError(
         'AI_UNAVAILABLE',
-        'DeepSeekに接続できませんでした',
+        `${config.providerLabel}に接続できませんでした`,
         503,
         true,
       );
@@ -299,7 +268,7 @@ export async function chatCompletion(
   if (lastError instanceof AiError) throw lastError;
   throw new AiError(
     'AI_UNAVAILABLE',
-    'DeepSeekに接続できませんでした',
+    `${config.providerLabel}に接続できませんでした`,
     503,
     true,
   );
@@ -349,12 +318,12 @@ export async function* streamChatCompletion(
     });
 
     if (!response.ok) {
-      throw await httpError(response);
+      throw await httpError(response, config.providerLabel);
     }
     if (!response.body) {
       throw new AiError(
         'AI_BAD_RESPONSE',
-        'DeepSeekのストリームが空です',
+        `${config.providerLabel}のストリームが空です`,
         502,
         true,
       );
@@ -395,7 +364,7 @@ export async function* streamChatCompletion(
           } catch {
             throw new AiError(
               'AI_BAD_RESPONSE',
-              'DeepSeekのストリーム形式が正しくありません',
+              `${config.providerLabel}のストリーム形式が正しくありません`,
               502,
               true,
             );
@@ -440,14 +409,14 @@ export async function* streamChatCompletion(
     if (isTimeout) {
       throw new AiError(
         'AI_TIMEOUT',
-        'DeepSeekの応答がタイムアウトしました',
+        `${config.providerLabel}の応答がタイムアウトしました`,
         504,
         true,
       );
     }
     throw new AiError(
       'AI_UNAVAILABLE',
-      'DeepSeekに接続できませんでした',
+      `${config.providerLabel}に接続できませんでした`,
       503,
       true,
     );

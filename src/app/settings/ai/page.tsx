@@ -28,7 +28,7 @@ export default async function AiSettingsPage() {
   }
 
   return (
-    <AppShell projects={projects} title="AI 接続設定" subtitle="DeepSeek API キー">
+    <AppShell projects={projects} title="AI 接続設定" subtitle="使用するAIとAPIキー">
       <AiSettingsForm />
     </AppShell>
   );
