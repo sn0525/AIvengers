@@ -1,11 +1,12 @@
 import { Check } from "lucide-react";
+import { getActiveAiModel } from "@/lib/ai/client";
 
 export function StatusBar({
   conversationId,
 }: {
   conversationId?: string | null;
 }) {
-  const model = process.env.DEEPSEEK_MODEL?.trim() || "deepseek-flash";
+  const model = getActiveAiModel();
   const sessionLabel = conversationId ? conversationId.slice(0, 8) : "—";
 
   return (

@@ -1,5 +1,5 @@
 import 'server-only';
-import { chatCompletion } from '@/lib/ai/deepseek';
+import { chatCompletion } from '@/lib/ai/client';
 import { query } from '@/lib/db';
 import type { WorkspaceChatMessage } from './chat-types';
 import type {

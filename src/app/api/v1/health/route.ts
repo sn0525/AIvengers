@@ -1,9 +1,10 @@
 import { connection, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import {
+  getActiveAiModel,
   getAiProviderLabel,
-  isDeepSeekConfigured,
-} from '@/lib/ai/deepseek';
+  isAiConfigured,
+} from '@/lib/ai/client';
 import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 
 
@@ -18,8 +19,8 @@ export async function GET() {
   }
 
   await initializeStoredApiKey();
-  const configured = isDeepSeekConfigured();
-  const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-chat';
+  const configured = isAiConfigured();
+  const model = getActiveAiModel();
 
   return NextResponse.json(
     {

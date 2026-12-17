@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { AiError, chatCompletion } from '@/lib/ai/deepseek';
+import { AiError, chatCompletion } from '@/lib/ai/client';
+import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 import type { ChatMessage } from '@/lib/ai/types';
 
 const UUID_RE =
@@ -138,7 +139,10 @@ export async function POST(req: Request, { params }: Ctx) {
       messages.push({ role: m.role, content: m.content });
     }
 
-    replyText = await generateReply(messages);
+    replyText = await (async () => {
+      await initializeStoredApiKey();
+      return generateReply(messages);
+    })();
   } catch (error) {
     // 質問は保存済み。AI側の失敗内容を返す
     if (error instanceof AiError) {

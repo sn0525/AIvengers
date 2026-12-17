@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { AiError, streamChatCompletion } from '@/lib/ai/deepseek';
+import { AiError, streamChatCompletion } from '@/lib/ai/client';
 import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 import type { ChatMessage } from '@/lib/ai/types';
 import { getWorkspaceContext } from '@/lib/workspace/repository';

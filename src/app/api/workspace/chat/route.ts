@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { AiError, streamChatCompletion } from '@/lib/ai/deepseek';
+import { AiError, getActiveAiModel, streamChatCompletion } from '@/lib/ai/client';
 import type { ChatMessage } from '@/lib/ai/types';
 import {
   WORKSPACE_AGENT_IDS,
@@ -260,7 +260,7 @@ export async function POST(request: Request) {
   }
 
   const agent = getWorkspaceAgent(forcedExpertId);
-  const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
+  const model = getActiveAiModel();
   const startedAt = Date.now();
 
   // 再試行時、前回すでに保存済みのユーザーメッセージがあれば再利用する。

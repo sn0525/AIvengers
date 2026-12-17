@@ -1,16 +1,26 @@
 import { connection, NextResponse } from 'next/server';
 import { z } from 'zod';
 import {
-  clearStoredApiKey,
-  getAiKeyStatus,
+  clearProviderSettings,
+  getAiSettingsStatus,
   initializeStoredApiKey,
-  setStoredApiKey,
-  testApiKey,
+  saveProviderSettings,
+  testProviderConnection,
 } from '@/lib/ai/api-key-store';
+import { AI_PROVIDER_IDS, isAiProviderId } from '@/lib/ai/providers';
 import { isLocalRequestHeaders } from '@/lib/security/local-request';
 
 const saveSchema = z.object({
-  apiKey: z.string().trim().min(16).max(300),
+  provider: z.enum(AI_PROVIDER_IDS),
+  apiKey: z.string().trim().max(512).optional(),
+  baseUrl: z.string().trim().max(500).optional(),
+  model: z.string().trim().max(200).optional(),
+  testOnly: z.boolean().optional(),
+});
+
+// 旧形式（{ apiKey } のみ）との互換用
+const legacySaveSchema = z.object({
+  apiKey: z.string().trim().min(16).max(512),
 });
 
 function jsonError(status: number, code: string, message: string) {
@@ -43,7 +53,7 @@ export async function GET(request: Request) {
   const denied = localOnly(request);
   if (denied) return denied;
   await initializeStoredApiKey();
-  return NextResponse.json(await getAiKeyStatus());
+  return NextResponse.json(await getAiSettingsStatus());
 }
 
 export async function POST(request: Request) {
@@ -57,35 +67,75 @@ export async function POST(request: Request) {
   } catch {
     return jsonError(400, 'VALIDATION_ERROR', 'リクエストの形式が正しくありません');
   }
+
   const parsed = saveSchema.safeParse(body);
-  if (!parsed.success) {
-    return jsonError(400, 'VALIDATION_ERROR', 'API キーを確認してください');
+  let input: z.infer<typeof saveSchema>;
+  if (parsed.success) {
+    input = parsed.data;
+  } else {
+    const legacy = legacySaveSchema.safeParse(body);
+    if (!legacy.success) {
+      return jsonError(400, 'VALIDATION_ERROR', '入力内容を確認してください');
+    }
+    await initializeStoredApiKey();
+    const status = await getAiSettingsStatus();
+    input = {
+      provider: status.activeProvider,
+      apiKey: legacy.data.apiKey,
+    };
   }
 
-  const test = await testApiKey(parsed.data.apiKey);
+  const test = await testProviderConnection({
+    provider: input.provider,
+    apiKey: input.apiKey,
+    baseUrl: input.baseUrl,
+    model: input.model,
+  });
   if (!test.ok) {
     return jsonError(400, 'AI_KEY_TEST_FAILED', test.message);
   }
 
-  try {
-    await setStoredApiKey(parsed.data.apiKey);
-  } catch (error) {
-    console.error('ai settings: save failed', error);
-    return jsonError(500, 'INTERNAL_ERROR', 'API キーを保存できませんでした');
+  if (input.testOnly) {
+    return NextResponse.json({ ok: true, message: test.message });
   }
 
-  return NextResponse.json(await getAiKeyStatus());
+  try {
+    await saveProviderSettings({
+      provider: input.provider,
+      apiKey: input.apiKey,
+      baseUrl: input.baseUrl,
+      model: input.model,
+    });
+  } catch (error) {
+    console.error('ai settings: save failed', error);
+    const message =
+      error instanceof Error
+        ? error.message
+        : 'AI 接続設定を保存できませんでした';
+    return jsonError(400, 'VALIDATION_ERROR', message);
+  }
+
+  return NextResponse.json(await getAiSettingsStatus());
 }
 
 export async function DELETE(request: Request) {
   await connection();
   const denied = localOnly(request);
   if (denied) return denied;
+
+  const url = new URL(request.url);
+  const providerParam = url.searchParams.get('provider');
+  if (providerParam !== null && !isAiProviderId(providerParam)) {
+    return jsonError(400, 'VALIDATION_ERROR', '不正なプロバイダ指定です');
+  }
+
   try {
-    await clearStoredApiKey();
+    await clearProviderSettings(
+      providerParam && isAiProviderId(providerParam) ? providerParam : undefined,
+    );
   } catch (error) {
     console.error('ai settings: clear failed', error);
-    return jsonError(500, 'INTERNAL_ERROR', 'API キーを削除できませんでした');
+    return jsonError(500, 'INTERNAL_ERROR', 'AI 接続設定を削除できませんでした');
   }
-  return NextResponse.json(await getAiKeyStatus());
+  return NextResponse.json(await getAiSettingsStatus());
 }

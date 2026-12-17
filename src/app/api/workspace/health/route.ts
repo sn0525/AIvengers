@@ -1,6 +1,10 @@
 import { connection, NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { isDeepSeekConfigured } from '@/lib/ai/deepseek';
+import {
+  getActiveAiModel,
+  getAiProviderLabel,
+  isAiConfigured,
+} from '@/lib/ai/client';
 import { initializeStoredApiKey } from '@/lib/ai/api-key-store';
 
 const DB_CHECK_TIMEOUT_MS = 1500;
@@ -33,14 +37,15 @@ export async function GET() {
 
   const latencyMs = Date.now() - startedAt;
   await initializeStoredApiKey();
-  const configured = isDeepSeekConfigured();
-  const model = process.env.DEEPSEEK_MODEL?.trim() || 'deepseek-flash';
+  const configured = isAiConfigured();
+  const provider = getAiProviderLabel();
+  const model = getActiveAiModel();
 
   return NextResponse.json(
     {
       app: 'ok',
       db: { ok: dbOk, latencyMs },
-      ai: { configured, model },
+      ai: { configured, provider, model },
     },
     { status: 200 },
   );
