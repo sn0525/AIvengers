@@ -19,6 +19,7 @@ import {
   Trash2,
   Users,
   History,
+  ListChecks,
   X,
 } from 'lucide-react';
 import {
@@ -45,6 +46,7 @@ import type { DevelopmentTheme } from '@/lib/workspace/theme-types';
 import { cn } from '@/lib/utils/cn';
 import { SkipLink } from '@/components/workspace/SkipLink';
 import { ConfirmDialog } from '@/components/workspace/ConfirmDialog';
+import { BatchProposalDialog } from './BatchProposalDialog';
 import { AnswerSaveDialog } from '@/components/workspace/AnswerSaveDialog';
 import {
   DiscussionLog,
@@ -609,6 +611,7 @@ export function CoreWorkspace({
   const [themeError, setThemeError] = useState<string | null>(null);
   const [themeList, setThemeList] = useState<DevelopmentTheme[]>(themes);
   const [proposalUpdating, setProposalUpdating] = useState(false);
+  const [batchOpen, setBatchOpen] = useState(false);
   const [selectedDecisionOption, setSelectedDecisionOption] = useState<string | null>(null);
   const mobileCloseRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
@@ -1032,6 +1035,13 @@ export function CoreWorkspace({
     [...messages].reverse().find((message) => message.role === 'user')
       ?.content ??
     null;
+  const batchProposals = [...themeList]
+    .filter((theme) => !theme.readyForNext && !theme.decisionAnswer)
+    .sort(
+      (left, right) =>
+        ['pm', 'se', 'uiux', 'db', 'qa'].indexOf(left.expertKey) -
+        ['pm', 'se', 'uiux', 'db', 'qa'].indexOf(right.expertKey),
+    );
   const nextExpert = !isTeam ? NEXT_EXPERT[expertKey] : undefined;
   const canSend = Boolean(input.trim()) && !chat.isStreaming;
   const notesHref = `/notes?project=${encodeURIComponent(context.project.id)}`;
@@ -1342,6 +1352,17 @@ export function CoreWorkspace({
             <span className="rounded-chip bg-blue-soft px-2 py-1 text-[9px] font-medium text-blue-ink">
               他のAIの会話も参照中
             </span>
+            {batchProposals.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setBatchOpen(true)}
+                disabled={chat.isStreaming || themeBusy}
+                className="inline-flex items-center gap-1 rounded-chip border border-blue bg-surface px-2 py-1 text-[9px] font-semibold text-blue-ink hover:bg-blue-soft disabled:cursor-not-allowed disabled:text-faint"
+              >
+                <ListChecks size={12} aria-hidden="true" />
+                {batchProposals.length}件の提案をまとめて確認
+              </button>
+            ) : null}
           </div>
 
           <main
@@ -1470,6 +1491,20 @@ export function CoreWorkspace({
           ) : null}
         </aside>
       </div>
+
+      {batchOpen ? (
+        <BatchProposalDialog
+          projectId={context.project.id}
+          proposals={batchProposals}
+          onClose={() => setBatchOpen(false)}
+          onUpdated={(nextThemes) => {
+            setThemeList(nextThemes);
+            setBatchOpen(false);
+            setNotice('提案をまとめて確定しました。');
+            router.refresh();
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(deletingConversation)}
@@ -1601,7 +1636,11 @@ export function CoreWorkspace({
                   <span className="font-semibold text-amber">まずは: </span>
                   {opening.decision}
                 </div>
-                {currentTheme?.decisionOptions.length ? (
+                {currentTheme?.decisionAnswer ? (
+                  <div className="mt-1.5 rounded-chip bg-teal-soft px-2 py-1 text-[10px] font-medium text-teal">
+                    回答済み: {currentTheme.decisionAnswer}
+                  </div>
+                ) : currentTheme?.decisionOptions.length ? (
                   <div className="mt-1.5 flex flex-wrap items-center gap-1">
                     <span className="text-[9px] font-semibold text-muted">
                       案から選ぶ:
