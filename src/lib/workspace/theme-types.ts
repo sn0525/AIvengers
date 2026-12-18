@@ -6,6 +6,8 @@ export type DevelopmentTheme = {
   decision: string | null;
   nextDecision: string | null;
   readyForNext: boolean;
+  decisionAnswer: string | null;
+  recommendedOption: string | null;
   decisionOptions: string[];
   greeting: string | null;
   stepName: string | null;
@@ -18,6 +20,7 @@ export type GeneratedDevelopmentTheme = {
   decision: string;
   nextDecision: string;
   readyForNext: boolean;
+  recommendedOption: string | null;
   decisionOptions: string[];
   greeting: string;
 };

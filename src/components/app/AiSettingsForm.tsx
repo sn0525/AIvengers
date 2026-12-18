@@ -205,7 +205,7 @@ export function AiSettingsForm() {
           </div>
           <span className="ml-auto inline-flex items-center gap-1 rounded-chip bg-teal-soft px-2 py-0.5 text-[9px] font-medium text-teal">
             <ShieldCheck size={11} aria-hidden="true" />
-            ローカル限定
+            パスコード保護
           </span>
         </div>
 
@@ -379,7 +379,7 @@ export function AiSettingsForm() {
 
         <p className="mt-3 text-[9.5px] leading-[1.8] text-muted">
           キーはAIごとに暗号化してサーバー側に保存されます。ブラウザの localStorage には保存しません。
-          この画面はアプリを起動した PC（localhost）からのみ操作できます。
+          この画面は共有パスコードでログインしたユーザーが操作できます。
         </p>
 
         {selectedProviderStatus?.source === 'db' ? (

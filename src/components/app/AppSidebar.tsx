@@ -3,6 +3,7 @@ import {
   BookOpen,
   Boxes,
   Database,
+  FolderOpen,
   LayoutGrid,
   MessageSquare,
   Settings,
@@ -45,6 +46,17 @@ export function AppSidebar({
       icon: Database,
       active: false,
       disabled: false,
+    },
+    {
+      label: 'AIファイル',
+      href: currentProjectId
+        ? `/projects/${encodeURIComponent(currentProjectId)}/files`
+        : first
+          ? `/projects/${encodeURIComponent(first.id)}/files`
+          : '#',
+      icon: FolderOpen,
+      active: false,
+      disabled: !currentProjectId && !first,
     },
   ] as const;
 

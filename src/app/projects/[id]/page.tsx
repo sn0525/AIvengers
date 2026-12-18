@@ -87,23 +87,6 @@ const REFERENCE_KEYS: readonly WorkspaceConversationExpert[] = [
   'qa',
 ];
 
-function parseReferenceKeys(
-  value: string | undefined,
-  currentExpert: WorkspaceConversationExpert,
-): WorkspaceConversationExpert[] {
-  if (value === 'none') return [];
-  const keys =
-    value === undefined || value === '' ? [] : value.split(',');
-  return Array.from(
-    new Set(
-      keys.filter(
-        (key): key is WorkspaceConversationExpert =>
-          REFERENCE_KEYS.includes(key as WorkspaceConversationExpert) &&
-          key !== currentExpert,
-      ),
-    ),
-  );
-}
 
 export default async function ProjectWorkspacePage({
   params,
@@ -113,7 +96,6 @@ export default async function ProjectWorkspacePage({
   searchParams: Promise<{
     expert?: string;
     mode?: string;
-    ref?: string;
     conversation?: string;
   }>;
 }) {
@@ -127,7 +109,9 @@ export default async function ProjectWorkspacePage({
   if (!selectedProject) return <EmptyProject />;
   const expertKey = parseExpertKey(query.expert);
   const mode: WorkspaceConversationMode = 'free';
-  const referenceKeys = parseReferenceKeys(query.ref, expertKey);
+  const referenceKeys = REFERENCE_KEYS.filter(
+    (key) => key !== expertKey,
+  );
   const context = await getWorkspaceContext(selectedProject.id);
   if (!context) return <EmptyProject />;
 
