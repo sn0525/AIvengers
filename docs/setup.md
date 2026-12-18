@@ -1,7 +1,7 @@
 # 開発環境の構築手順
 
 対象：AIvengers（でか☆つよ）
-最終更新：2026-12-01
+最終更新：2026-12-08
 関連チケット：#1770（環境構築）、#1771（リポジトリ運用）、#1774（DB）
 
 ## 1. 必要なもの
@@ -32,10 +32,20 @@ node -v
 
 Voltaが入っていない場合：
 
+**macOS / Linux**
+
 ```bash
 curl https://get.volta.sh | bash
 exec $SHELL -l
 ```
+
+**Windows (PowerShell)**
+
+```powershell
+winget install Volta.Volta
+```
+
+インストール後はPowerShellを開きなおしてから、`volta --version` で確認してください。
 
 ### nvmを使う場合
 
@@ -86,8 +96,7 @@ docker compose ps
 ### 6.2 拡張機能の確認
 
 ```bash
-docker compose exec db psql -U aivengers -d aivengers -c \
-  "SELECT extname FROM pg_extension;"
+docker compose exec db psql -U aivengers -d aivengers -c "SELECT extname FROM pg_extension;"
 ```
 
 `vector` が表示されればOKです（`plpgsql` も出ます）。
@@ -95,8 +104,7 @@ docker compose exec db psql -U aivengers -d aivengers -c \
 ### 6.3 初期データの確認
 
 ```bash
-docker compose exec db psql -U aivengers -d aivengers -c \
-  "SELECT * FROM vector_test;"
+docker compose exec db psql -U aivengers -d aivengers -c "SELECT * FROM vector_test;"
 ```
 
 りんご / みかん / 車 の3行が出ればOKです。
@@ -114,14 +122,12 @@ postgresql://aivengers:aivengers_dev_pw@localhost:5433/aivengers
 `vector_test` は初期化SQLが毎回3行入れるため、`count(*)` が3でも永続化の証明になりません。**4行目を入れてから** `down` → `up` してください。
 
 ```bash
-docker compose exec db psql -U aivengers -d aivengers -c \
-  "INSERT INTO vector_test (content, embedding) VALUES ('PERSIST_CHECK', '[0.5, 0.5, 0.5]');"
+docker compose exec db psql -U aivengers -d aivengers -c "INSERT INTO vector_test (content, embedding) VALUES ('PERSIST_CHECK', '[0.5, 0.5, 0.5]');"
 
 docker compose down
 docker compose up -d
 
-docker compose exec db psql -U aivengers -d aivengers -tAc \
-  "SELECT count(*) FROM vector_test;"
+docker compose exec db psql -U aivengers -d aivengers -tAc "SELECT count(*) FROM vector_test;"
 ```
 
 `4` ならOKです。`3` なら `db_data` ボリュームが効いていません。
@@ -145,8 +151,8 @@ docker compose exec db psql -U aivengers -d aivengers -tAc \
 
 | 症状 | 対処 |
 |---|---|
-| `node -v` が 24.22.2 にならない | `which node` を確認。Voltaなら `~/.volta/bin/node` になる。PATHを確認 |
-| `npm run dev` でポート3000が使用中 | `lsof -ti:3000 \| xargs kill -9` または `npm run dev -- -p 3001` |
+| `node -v` が 24.22.2 にならない | 場所を確認：macOS/Linuxは `which node`、WindowsのPowerShellは `Get-Command node`。Voltaなら macOS/Linux は `~/.volta/bin/node` になる。PATHを確認 |
+| `npm run dev` でポート3000が使用中 | macOS/Linux：`lsof -ti:3000 \| xargs kill -9`。Windows：`netstat -ano \| findstr :3000` で最後の数字（PID）を調べ、`taskkill /PID <PID> /F`。または `npm run dev -- -p 3001` |
 | `docker compose up -d` で `port is already allocated` | `.env` の `DB_PORT` を `5434` に変更 |
 | `(healthy)` にならない | `docker compose logs db` を確認 |
 | `vector` が出ない | `db/init/01_extensions.sql` があるか、マウント先を確認 |
@@ -212,6 +218,9 @@ npm run dev
 curl http://localhost:3000/api/v1/health
 curl http://localhost:3000/api/v1/projects
 ```
+
+> Windows（PowerShell 5.1）では `curl` が別のコマンドの別名になります。`curl.exe http://localhost:3000/api/v1/health` のように `curl.exe` と入力してください。
+
 
 - `health` が `status: ok`、`db: ok`、`ai.configured: true` なら基盤は動作しています
 - `projects` にseedの「動作確認用プロジェクト」が返れば、DB接続とAPIが動作しています
