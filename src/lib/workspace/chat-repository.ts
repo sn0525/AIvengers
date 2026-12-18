@@ -418,7 +418,7 @@ export async function listConversationReferences(
     if (messages.length === 0) continue;
     references.push({
       expertKey: row.expert_key,
-      messages: messages.slice(-6),
+      messages: messages.slice(-3),
     });
   }
   return references;

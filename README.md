@@ -73,13 +73,16 @@ npm run tunnel
 
 ### AI 接続設定
 
-- `/settings/ai` から DeepSeek API キーを設定
+- `/settings/ai` から、使用するAI（DeepSeek / Google Gemini / OpenAI）とモデルを選択
+- AIごとにAPIキーを入力し、保存時に接続テストを実行
 - キーはブラウザに保存せず、サーバー側で暗号化して `ws_app_settings` に保存
 - 画面には末尾 4 文字だけを表示
-- `.env.local` のキーがある場合はフォールバックとして使用
-- **localhost からのみ**設定可能。公開 URL では変更できない
+- 設定画面で保存したAI・モデル・キーが `.env.local` より優先
+- `.env.local` のキーは、画面で未設定のときのフォールバックとして使用
+- 共有パスコードでログインしたユーザーなら、共有 URL からも変更可能
 - `APP_ENCRYPTION_KEY` 未設定のローカル環境では `.data/ai-settings.key` を自動生成
 - キーは `localStorage` に保存しない
+- 使用できるモデルの候補を選ぶか、モデル名を直接入力できる
 
 ### プロジェクトの編集・削除
 
@@ -87,6 +90,14 @@ npm run tunnel
 - プロジェクト名・概要を編集
 - プロジェクトを削除（確認ダイアログあり）
 - 削除すると、そのプロジェクトの会話・資料・決定事項・成果物・工程も削除される
+
+### 5人の提案をまとめて確認
+
+- 各AIの「まずは決めること」を1つの画面にまとめて表示
+- AIのおすすめを初期選択し、まとめて確定できる
+- 確定した回答は決定事項として保存され、すべてのAIが参照
+- 確定後は各AIの画面で「回答済み」と表示
+- 通常の会話をすべてのAIで繰り返さずに進められる
 
 ### 数字で決める選択肢
 
@@ -138,6 +149,19 @@ npm run tunnel
 - タスク画面から戻ったとき / 再読み込みしたとき
 - 別のPCで保存した場合は、そのPCで「更新」または再読み込み
 
+### AIファイル操作と承認
+
+- 開発室ヘッダーの「ファイル」から `/projects/[id]/files` を開く
+- AIにファイルの作成・上書き・削除を依頼できる
+- AIはプロジェクト内のファイルを読み取り、変更案を作る
+- 変更前に承認ボックスを表示
+  - 今回だけ許可
+  - 常に許可
+  - キャンセル
+- 「常に許可」はこのプロジェクトのAIファイル操作に適用され、ファイルページから解除できる
+- AIが操作できるのはプロジェクト内のファイルだけ
+- シェルコマンドの実行は未対応
+
 ### 最新の応答と次のAI
 
 - AIの回答が返るたびに、その回答をもとに「まずは」「次は」「選択肢」を更新
@@ -152,7 +176,7 @@ npm run tunnel
 - 履歴から会話名を変更・削除
 - 会話を切り替えると、その AI の会話だけを表示
 - 最新の会話がデフォルト
-- 参照変更でも、開いている会話を維持
+- 会話を切り替えても、開いている会話を維持
 - 「更新」で他の PC の変更を読み込み
 - チーム実行の進行状況は折りたためる
 - 5体チームの回答は「議論」をメインに表示
@@ -160,7 +184,9 @@ npm run tunnel
 
 ### 画面の改善
 
-- 参照中の AI をチップで常時表示
+- 他のAIの会話を自動参照し、その旨を表示
+- 直近の質問を入力欄の上に固定表示し、送信内容を見失わない
+- ユーザー発言の背景色と文字色を調整
 - 押せない検索・通知を非表示
 - 本文と主要ラベルの文字サイズを拡大
 
@@ -181,10 +207,10 @@ PM（目的・スコープ・タスク）
 
 ### 他の専門 AI の会話を参照
 
-各会話の「参照する会話」から、5 体チームや他の専門 AI を選べます。参照されるのは直近 6 メッセージまでで、**参考情報**として扱います。現在の会話と矛盾する場合は、現在の会話を優先します。
+各AIは、他の専門AIと5体チームの最新会話（各直近3メッセージ）を自動で参照します。**参考情報**として扱い、現在の会話と矛盾する場合は現在の会話を優先します。
 
 - アクセスには共有パスコードが必要です。`/login` で入力します。
-- 通常画面: `/`（プロジェクト一覧）、`/projects/[id]`（開発室）、`/notes`（設計メモ）
+- 通常画面: `/`（プロジェクト一覧）、`/projects/[id]`（開発室）、`/projects/[id]/files`（AIファイル）、`/notes`（設計メモ）
 - 上級機能: `/library` 資料、`/artifacts` 成果物・決定・タスク、`/experiment` 実験、`/research` 研究ダッシュボード
 - `/` の左ナビゲーションからプロジェクト一覧・AI 共同開発・成果物データベース・設計メモに移動できます。AI エージェント会議室とマイルストーンは「準備中」です。
 
@@ -261,11 +287,18 @@ DATABASE_URL=postgresql://aivengers:aivengers_dev_pw@localhost:5433/aivengers
 `.env.local`（AI キー。コミットしない）:
 
 ```dotenv
+AI_PROVIDER=deepseek
 DEEPSEEK_API_KEY=your_api_key_here
 DEEPSEEK_BASE_URL=https://api.deepseek.com/v1
 DEEPSEEK_MODEL=deepseek-flash
 DEEPSEEK_TIMEOUT_MS=30000
 DEEPSEEK_MAX_RETRIES=1
+GEMINI_API_KEY=
+GEMINI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+GEMINI_MODEL=gemini-2.5-flash
+OPENAI_API_KEY=
+OPENAI_BASE_URL=https://api.openai.com/v1
+OPENAI_MODEL=gpt-4.1-mini
 EMBEDDING_PROVIDER=local
 EMBEDDING_MODEL=Xenova/multilingual-e5-small
 EMBEDDING_DIM=384
