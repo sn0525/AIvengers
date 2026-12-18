@@ -6,7 +6,7 @@ const { streamMock } = vi.hoisted(() => ({
   streamMock: vi.fn(),
 }));
 
-vi.mock('../ai/deepseek', () => ({
+vi.mock('../ai/client', () => ({
   streamChatCompletion: streamMock,
 }));
 

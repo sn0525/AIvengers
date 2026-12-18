@@ -1,4 +1,4 @@
-import { streamChatCompletion } from '../ai/deepseek';
+import { streamChatCompletion } from '../ai/client';
 import type { ChatMessage } from '../ai/types';
 import {
   getWorkspaceAgent,
