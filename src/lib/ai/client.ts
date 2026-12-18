@@ -1,11 +1,14 @@
 import type { AiResult, AiUsage, ChatMessage } from './types';
 import {
-  resolveActiveProviderId,
-  resolveProviderRuntimeValues,
+  getProviderConnection,
+  getResolvedAiConnection,
 } from './api-key-store';
 import {
   cleanEnvValue,
+  detectProviderFromEnv,
   getAiProviderPreset,
+  getEnvConfigForProvider,
+  normalizeBaseUrl,
   type AiProviderId,
 } from './providers';
 import {
@@ -121,6 +124,36 @@ function buildOpenAiCompatibleBody(
       ? { stream_options: { include_usage: true } }
       : {}),
   };
+}
+
+function resolveActiveProviderId(): AiProviderId {
+  const connection = getResolvedAiConnection();
+  if (connection.source === 'db') return connection.provider;
+  return detectProviderFromEnv();
+}
+
+function resolveProviderRuntimeValues(providerId: AiProviderId): {
+  apiKey: string | undefined;
+  baseUrl: string;
+  model: string;
+  configured: boolean;
+} {
+  const preset = getAiProviderPreset(providerId);
+  const env = getEnvConfigForProvider(providerId);
+  const stored = getProviderConnection(providerId);
+
+  const apiKey =
+    (stored.source === 'db' ? stored.apiKey : undefined) ?? env.apiKey;
+  const baseUrl = normalizeBaseUrl(env.baseUrl || preset.defaultBaseUrl);
+  const model =
+    (stored.source === 'db' ? stored.model : undefined) ||
+    env.model ||
+    preset.defaultModel;
+  const configured = Boolean(
+    baseUrl && model && (!preset.requiresApiKey || apiKey),
+  );
+
+  return { apiKey, baseUrl, model, configured };
 }
 
 export function isAiConfigured(): boolean {
